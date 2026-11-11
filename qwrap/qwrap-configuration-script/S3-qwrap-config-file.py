@@ -76,4 +76,33 @@ DEFAULT_CLI_PASSWORD = "arastra"
 #########################################################################################################################################
 AP_LIST = [
     
+
+    {
+        "host": "10.87.169.243",
+        "mloEnabled": 0,
+        "radios": {
+            0: {  # 2.4ghz
+                "ssid":             "S3-WPA2.1X-Agni-VxLAN",
+                "security":         "wpa2-dot1x",
+                "eapType":          "tls",
+                "digitalCertPath":  "/Users/prince.tadhani/myallscripts/qwrap/qwrap-certs/vxlan-vni-932@qwrap.com/vxlan-vni-932_qwrap.com-c9609-client.pem",
+                "privateKeyPath":   "/Users/prince.tadhani/myallscripts/qwrap/qwrap-certs/vxlan-vni-932@qwrap.com/vxlan-vni-932_qwrap.com-c9609-key.pem",
+                "serverCaCertPath": "/Users/prince.tadhani/myallscripts/qwrap/qwrap-certs/vxlan-vni-932@qwrap.com/vxlan-vni-932_qwrap.com-c9609-ca.pem",
+                "clients": {
+                    "count":          1,
+                    "hostnamePrefix": "",
+                    "ipv4":           0,
+                    "ipv6":           1,
+                },
+            },
+            1: {  # 5ghz
+                
+            },
+            2: {  # 6ghz
+                
+            },
+        },
+    },
+
+
 ]

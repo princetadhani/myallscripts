@@ -1,23 +1,33 @@
 
     {
         "host": "",
+        "mloEnabled": 0,
         "radios": {
             0: {  # 2.4ghz
                 "ssid":             "",
-                "security":         "open | owe | wpa2 | wpa2-dot1x | wpa3 | wpa3-dot1x",
+                "security":         "open | owe | wpa2 | wpa2-dot1x | wpa3 | wpa3-dot1x | wpa3-dot1x-192",
                 "passphrase":       "",
                 "eapType":          "peap | tls",
                 "username":         "",
                 "password":         "",
                 "digitalCertPath":  "",
                 "privateKeyPath":   "",
+                "privateKeyPassword": "",  # Optional; EAP-TLS only
                 "serverCaCertPath": "",
                 "keyMgmt":          "WPA-EAP | WPA-EAP-SHA256 | FT-EAP | WPA-EAP-SUITE-B-192",
                 "bssid":            "",
                 "ieee80211w":       "disabled | optional | required",
                 "groupCipher":      "GCMP-256 | CCMP",
                 "pairwiseCipher":   "GCMP-256 | CCMP",
-                "portalType":       "internal",
+                "portal": {  # Optional; remove this dictionary when no portal is used
+                    "portalType": "internal",  # internal or external
+                    "portalSecretKey": "",  # External portal with RADIUS authentication
+                    "portalUsername": "",   # Empty: use SSID username
+                    "portalPassword": "",   # Empty: use SSID password
+                    "action": "auth",       # auth or logoff during --action configure
+                    "clientIds": "",        # Empty: discover actual IDs from the AP
+                    "version": "",          # Empty: derive from clients.ipv4/ipv6 (both = two commands)
+                },
                 "protocol":         "N | VHT | HE | EHT",
                 "channelWidth":     "20 | 40 | 80 | 160 | 320",
                 "clients": {
@@ -29,20 +39,29 @@
             },
             1: {  # 5ghz
                 "ssid":             "",
-                "security":         "open | owe | wpa2 | wpa2-dot1x | wpa3 | wpa3-dot1x",
+                "security":         "open | owe | wpa2 | wpa2-dot1x | wpa3 | wpa3-dot1x | wpa3-dot1x-192",
                 "passphrase":       "",
                 "eapType":          "peap | tls",
                 "username":         "",
                 "password":         "",
                 "digitalCertPath":  "",
                 "privateKeyPath":   "",
+                "privateKeyPassword": "",  # Optional; EAP-TLS only
                 "serverCaCertPath": "",
                 "keyMgmt":          "WPA-EAP | WPA-EAP-SHA256 | FT-EAP | WPA-EAP-SUITE-B-192",
                 "bssid":            "",
                 "ieee80211w":       "disabled | optional | required",
                 "groupCipher":      "GCMP-256 | CCMP",
                 "pairwiseCipher":   "GCMP-256 | CCMP",
-                "portalType":       "internal",
+                "portal": {  # Optional; remove this dictionary when no portal is used
+                    "portalType": "internal",  # internal or external
+                    "portalSecretKey": "",  # External portal with RADIUS authentication
+                    "portalUsername": "",   # Empty: use SSID username
+                    "portalPassword": "",   # Empty: use SSID password
+                    "action": "auth",       # auth or logoff during --action configure
+                    "clientIds": "",        # Empty: discover actual IDs from the AP
+                    "version": "",          # Empty: derive from clients.ipv4/ipv6 (both = two commands)
+                },
                 "protocol":         "N | VHT | HE | EHT",
                 "channelWidth":     "20 | 40 | 80 | 160 | 320",
                 "clients": {
@@ -54,20 +73,29 @@
             },
             2: {  # 6ghz
                 "ssid":             "",
-                "security":         "open | owe | wpa2 | wpa2-dot1x | wpa3 | wpa3-dot1x",
+                "security":         "open | owe | wpa2 | wpa2-dot1x | wpa3 | wpa3-dot1x | wpa3-dot1x-192",
                 "passphrase":       "",
                 "eapType":          "peap | tls",
                 "username":         "",
                 "password":         "",
                 "digitalCertPath":  "",
                 "privateKeyPath":   "",
+                "privateKeyPassword": "",  # Optional; EAP-TLS only
                 "serverCaCertPath": "",
                 "keyMgmt":          "WPA-EAP | WPA-EAP-SHA256 | FT-EAP | WPA-EAP-SUITE-B-192",
                 "bssid":            "",
                 "ieee80211w":       "disabled | optional | required",
                 "groupCipher":      "GCMP-256 | CCMP",
                 "pairwiseCipher":   "GCMP-256 | CCMP",
-                "portalType":       "internal",
+                "portal": {  # Optional; remove this dictionary when no portal is used
+                    "portalType": "internal",  # internal or external
+                    "portalSecretKey": "",  # External portal with RADIUS authentication
+                    "portalUsername": "",   # Empty: use SSID username
+                    "portalPassword": "",   # Empty: use SSID password
+                    "action": "auth",       # auth or logoff during --action configure
+                    "clientIds": "",        # Empty: discover actual IDs from the AP
+                    "version": "",          # Empty: derive from clients.ipv4/ipv6 (both = two commands)
+                },
                 "protocol":         "N | VHT | HE | EHT",
                 "channelWidth":     "20 | 40 | 80 | 160 | 320",
                 "clients": {

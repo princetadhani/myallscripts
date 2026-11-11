@@ -34,7 +34,7 @@ for _noisyLogger in ('urllib3', 'requests'):
 # Path to the qwrap config file (AP_LIST, DEFAULT_CLI_USERNAME/PASSWORD) to
 # use for this run, 
 # EG: config_file_path = "/Users/prince.tadhani/myallscripts/qwrap/qwrap-configuration-script/qwrap-config-file-template.py"
-config_file_path = "/Users/prince.tadhani/myallscripts/qwrap/qwrap-configuration-script/S2-portal-config.py"
+config_file_path = "/Users/prince.tadhani/git/swat/qwrap-configuration-script/S2-qwrap-config-file.py"
 
 AP_LIST              = None
 DEFAULT_CLI_USERNAME = None
@@ -82,13 +82,13 @@ log = logging.getLogger('qwrap_manager')
 
 ROOT_PROMPT   = r'#\s*$'
 CONFIG_PROMPT = r'\[config\]\$ '
+PORTAL_AUTH_DELAY = 20
 MISC_KEY_MAP  = {
     'keyMgmt':        'key-mgmt',
     'bssid':          'bssid',
     'groupCipher':    'group',
     'pairwiseCipher': 'pairwise',
     'ieee80211w':     'ieee80211w',
-    'portalType':     'portal-type',
     'protocol':       'protocol',
     'channelWidth':   'channel-width',
 }
@@ -211,11 +211,11 @@ class QwrapSession:
 
     def configSend(self, cmd, timeout=120):
         self._toConfig()
-        log.info(f'[{self.host}] [CLI] {cmd}')
+        log.info(f'[{self.host}] [CLI] {redactPortalSecrets(cmd)}')
         self.child.sendline(cmd)
         self.child.expect(CONFIG_PROMPT, timeout=timeout)
         output = self.child.before
-        log.debug(f'[{self.host}] CLI raw output: {output!r}')
+        log.debug(f'[{self.host}] CLI raw output: {redactPortalSecrets(output)!r}')
         return output
 
     def rootSend(self, cmd, timeout=60):
@@ -249,27 +249,237 @@ class QwrapSession:
             pass
 
     def close(self):
-        try:
+        '''Exit config and SSH cleanly before closing the local terminal.'''
+        if not self.child.isalive():
+            self.child.close(force=False)
+            return
+        if self._inConfig:
             self.child.sendline('exit')
-            self.child.close(force=True)
-        except Exception:
-            pass
+            result = self.child.expect([ROOT_PROMPT, pexpect.EOF, pexpect.TIMEOUT], timeout=self.timeout)
+            if result == 1:
+                self._inConfig = False
+                self.child.close(force=False)
+                return
+            if result == 2:
+                log.warning(f'{self.host}: config exit timed out; forcing SSH cleanup')
+                self.child.close(force=True)
+                return
+            self._inConfig = False
+        self.child.sendline('exit')
+        result = self.child.expect([pexpect.EOF, pexpect.TIMEOUT], timeout=self.timeout)
+        if result == 1:
+            log.warning(f'{self.host}: SSH exit timed out; forcing SSH cleanup')
+        self.child.close(force=result == 1)
 
 
-def buildConfigureCmd(radioId, params):
+def redactPortalSecrets(text):
+    return re.sub(r'(portal-(?:secret-key|password)\s+)"(?:\\.|[^"\\])*"',
+                  r'\1"<redacted>"', text)
+
+
+def parsePortalClientIds(value):
+    '''Return explicit client IDs or None to discover them on the AP.'''
+    if value in (None, ''):
+        return None
+    if not isinstance(value, str) or not re.fullmatch(r'\d+(?:-\d+)?(?:,\d+(?:-\d+)?)*', value):
+        raise ValueError('clientIds must be comma-separated IDs/ranges, e.g. "1,4-8,28"')
+    ids = set()
+    for part in value.split(','):
+        limits = [int(number) for number in part.split('-')]
+        start, end = limits[0], limits[-1]
+        if not 1 <= start <= end <= 28:
+            raise ValueError('Portal client IDs/ranges must be within 1-28 and ascending')
+        ids.update(range(start, end + 1))
+    return sorted(ids)
+
+
+def portalClientIdsArgument(value):
+    parsePortalClientIds(value)
+    return value
+
+
+def portalRadioItems(apInfo, action=None, clientIds=None, version=None, runActions=True):
+    '''Resolve CLI > portal dictionary > discovery/client IP settings before SSH.'''
+    items = []
+    for radio, params in apInfo.get('radios', {}).items():
+        if not params:
+            continue
+        if 'portalType' in params:
+            raise ValueError('Move top-level portalType into a nested "portal" dictionary')
+        portal = params.get('portal')
+        if portal in (None, {}):
+            continue
+        if not isinstance(portal, dict):
+            raise ValueError(f'radio {radio}: portal must be a dictionary')
+        if type(radio) is not int or radio not in (0, 1, 2):
+            raise ValueError(f'Invalid portal radio ID {radio!r}')
+        if getMloEnabled(apInfo):
+            raise ValueError('qwrap portal is not supported with mloEnabled: 1')
+        portal = dict(portal)
+        if portal.get('portalType') not in ('internal', 'external'):
+            raise ValueError(f'radio {radio}: portal.portalType must be internal or external')
+        for key in ('portalSecretKey', 'portalUsername', 'portalPassword'):
+            value = portal.get(key, '')
+            if not isinstance(value, str) or any(char in value for char in '\r\n'):
+                raise ValueError(f'radio {radio}: {key} must be a single-line string')
+            if portal['portalType'] == 'internal' and value:
+                raise ValueError(f'radio {radio}: {key} is only supported for external portals')
+        if runActions:
+            portal['action'] = action if action is not None else portal.get('action', 'auth')
+            if portal['action'] not in ('auth', 'logoff'):
+                raise ValueError(f'radio {radio}: portal.action must be auth or logoff')
+            portal['ids'] = parsePortalClientIds(clientIds if clientIds is not None else portal.get('clientIds'))
+            selectedVersion = version if version is not None else portal.get('version')
+            if selectedVersion in (None, ''):
+                clients = params.get('clients') or {}
+                portal['versions'] = [number for key, number in (('ipv4', 4), ('ipv6', 6)) if clients.get(key)]
+                if not portal['versions']:
+                    raise ValueError(f'radio {radio}: set portal.version or enable clients.ipv4/ipv6')
+            elif type(selectedVersion) is not int or selectedVersion not in (4, 6):
+                raise ValueError(f'radio {radio}: portal.version must be 4, 6 or ""')
+            else:
+                portal['versions'] = [selectedVersion]
+        items.append((radio, portal))
+    return items
+
+
+def checkPortalRadios(session, items):
+    modes = getQwrapRadioModes(session)
+    if any(modes.values()):
+        raise ValueError('qwrap portal is not supported on an AP with active MLO radios')
+    missing = [radio for radio, _ in items if radio not in modes]
+    if missing:
+        raise ValueError(f'Portal radios are not configured on the AP: {missing}')
+
+
+def portalRetryCommands(cmd, response):
+    '''Build AP CLI retry commands from explicit missing-IP client results.'''
+    if ' action auth ' not in cmd:
+        return []
+    skipped = {}
+    for version, clientId, radio in re.findall(
+            r'No valid IP version ([46]) address assigned to client (\d+) on radio ([012]), skipping',
+            response, re.I):
+        skipped.setdefault((radio, version), set()).add(int(clientId))
+    groups = {}
+    for (radio, version), ids in skipped.items():
+        groups.setdefault((collapseRange(ids), version), []).append(radio)
+    return [f'qwrap portal radios {",".join(radios)} id {ids} action auth version {version}'
+            for (ids, version), radios in groups.items()]
+
+
+def sendPortalCmd(session, cmd):
+    output = session.configSend(cmd, timeout=300)
+    output = re.sub(r'\x1b\[[0-?]*[ -/]*[@-~]', '', output)
+    response = '\n'.join(line.strip() for line in output.splitlines() if line.strip() != cmd).strip()
+    for line in response.splitlines():
+        if line:
+            log.info(f'Portal response: {redactPortalSecrets(line)}')
+    if re.search(r'^\s*(?:error\b|fail(?:ed|ure)?\b|invalid\b|.*\b(?:failed|failure|denied)\b)', response, re.I | re.M):
+        raise RuntimeError(f'Portal command failed: {redactPortalSecrets(response)}')
+    if not response:
+        raise RuntimeError('Portal command returned no response; execution could not be confirmed')
+    if ' action auth ' in cmd and not re.search(r'Portal authentication\s*completed!', response, re.I):
+        raise RuntimeError('Portal authentication completion was not confirmed by the AP')
+    if re.search(r'\bskipping\b', response, re.I):
+        log.warning('Portal action completed with skipped clients; retry those clients after they acquire an IP address')
+        for retryCmd in portalRetryCommands(cmd, response):
+            log.warning(f'Copy/paste on the AP CLI to retry skipped clients: {retryCmd}')
+
+
+def configurePortalSettings(session, items):
+    groups = {}
+    for radio, portal in items:
+        options = f' portal-type {portal["portalType"]}'
+        for key, flag in (('portalSecretKey', 'portal-secret-key'),
+                          ('portalUsername', 'portal-username'), ('portalPassword', 'portal-password')):
+            if portal.get(key):
+                value = portal[key].replace('\\', '\\\\').replace('"', '\\"')
+                options += f' {flag} "{value}"'
+        groups.setdefault(options, []).append(str(radio))
+    for options, radios in groups.items():
+        sendPortalCmd(session, f'qwrap portal radios {",".join(radios)}{options}')
+
+
+def runPortalClientActions(session, items):
+    if not items:
+        return
+    output = session.configSend('show qwrap', timeout=300)
+    if not re.search(r'Qwrap Mode:', output, re.I) or re.search(r'^\s*error\b', output, re.I | re.M):
+        raise RuntimeError('Could not discover portal client IDs from show qwrap')
+    groups = {}
+    for radio, portal in items:
+        actualIds = getCurrentClientIds(session, radio, output=output)
+        ids = portal['ids'] if portal['ids'] is not None else actualIds
+        if set(ids) - set(actualIds):
+            raise ValueError(f'radio {radio}: requested portal client IDs are not present on the AP')
+        if not ids:
+            log.info(f'radio {radio}: no current clients; skipping portal {portal["action"]}')
+            continue
+        for version in portal['versions']:
+            key = (collapseRange(ids), portal['action'], version)
+            groups.setdefault(key, []).append(str(radio))
+    # Validate the complete plan before executing any client action.
+    for (ids, action, version), radios in groups.items():
+        sendPortalCmd(session, f'qwrap portal radios {",".join(radios)} id {ids} action {action} version {version}')
+
+
+def portalAp(apInfo, action, clientIds=None, version=None, persistOption=None):
+    settingsOnly = action == 'configure'
+    items = portalRadioItems(apInfo, action=None if settingsOnly else action,
+                             clientIds=clientIds, version=version, runActions=not settingsOnly)
+    if not items:
+        log.info(f'{apInfo["host"]}: no portal dictionaries; skipping portal {action}')
+        return
+    username, password = _apCredentials(apInfo)
+    session = QwrapSession(apInfo['host'], username, password)
+    try:
+        checkPortalRadios(session, items)
+        _applyPersist(session, apInfo['host'], persistOption)
+        if settingsOnly:
+            configurePortalSettings(session, items)
+        else:
+            runPortalClientActions(session, items)
+    finally:
+        session.close()
+
+
+def validateRadioPhy(radioId, params):
+    '''Check band/PHY/width combinations using Qwraptor compatibility rules.'''
+    protocol = params.get('protocol')
+    width = params.get('channelWidth')
+    allowedProtocols = {0: ('N', 'HE', 'EHT'), 1: ('N', 'VHT', 'HE', 'EHT'), 2: ('HE', 'EHT')}
+    allowedWidths = {0: (20, 40), 1: (20, 40, 80, 160), 2: (20, 40, 80, 160, 320)}
+    protocolWidths = {'N': (20, 40), 'VHT': (20, 40, 80, 160),
+                      'HE': (20, 40, 80, 160), 'EHT': (20, 40, 80, 160, 320)}
+    if radioId not in allowedProtocols:
+        raise ValueError(f'Invalid radio ID {radioId!r}; expected 0, 1 or 2')
+    if (protocol is None) != (width is None):
+        raise ValueError(f'radio {radioId}: protocol and channelWidth must both be set or both left as None')
+    if protocol is None:
+        return
+    if protocol not in allowedProtocols[radioId]:
+        raise ValueError(f'radio {radioId}: unsupported protocol {protocol!r}')
+    if width not in allowedWidths[radioId] or width not in protocolWidths[protocol]:
+        raise ValueError(f'radio {radioId}: channelWidth {width!r} is unsupported with protocol {protocol}')
+
+
+def buildConfigureCmd(radioId, params, mloEnabled=0):
+    '''Build a configure command for one radio or a comma-delimited linked set.'''
     ssid     = params['ssid']
     security = params['security']
+    for radio in str(radioId).split(','):
+        validateRadioPhy(int(radio), params)
+    if security not in ('open', 'owe', 'wpa2', 'wpa2-dot1x', 'wpa3', 'wpa3-dot1x', 'wpa3-dot1x-192'):
+        raise ValueError(f'Unsupported security {security!r}')
+    if mloEnabled and security not in ('wpa3', 'wpa3-dot1x', 'owe'):
+        raise ValueError('MLO supports only wpa3, wpa3-dot1x and owe security')
+    if params.get('privateKeyPassword') and params.get('eapType') != 'tls':
+        raise ValueError('privateKeyPassword is only supported with eapType "tls"')
 
-    if bool(params.get('protocol')) != bool(params.get('channelWidth')):
-        raise ValueError(
-            f'radio {radioId}: protocol and channelWidth must both be set or both left empty '
-            f'(got protocol={params.get("protocol")!r}, channelWidth={params.get("channelWidth")!r})')
-
-    cmd      = f'qwrap configure radios {radioId} security {security} ssid "{ssid}"'
-
+    cmd = f'qwrap configure radios {radioId} security {security} ssid "{ssid}"'
     if params.get('passphrase'):
         cmd += f' passphrase "{params["passphrase"]}"'
-
     if params.get('eapType'):
         eapType = params['eapType']
         cmd += f' eap-type {eapType}'
@@ -277,32 +487,136 @@ def buildConfigureCmd(radioId, params):
             cmd += f' username "{params["username"]}" password "{params["password"]}"'
         elif eapType == 'tls':
             cmd += (f' username "{params["username"]}" ca-cert "{params["serverCaCertPath"]}"'
-                     f' client-cert "{params["digitalCertPath"]}" private-key "{params["privateKeyPath"]}"')
+                    f' client-cert "{params["digitalCertPath"]}" private-key "{params["privateKeyPath"]}"')
+            if params.get('privateKeyPassword'):
+                cmd += f' private-key-password "{params["privateKeyPassword"]}"'
 
     for key, cliKey in MISC_KEY_MAP.items():
-        if params.get(key) is not None:
-            cmd += f' {cliKey} "{params[key]}"'
-
+        value = params.get(key)
+        if value is not None:
+            if key == 'ieee80211w':
+                modes = ('disabled', 'optional', 'required')
+                if value not in modes:
+                    raise ValueError(f'ieee80211w must be one of {modes}, got {value!r}')
+                value = modes.index(value)
+            cmd += f' {cliKey} "{value}"'
+    if mloEnabled:
+        cmd += ' mlo 1'
     return cmd
 
 
-def buildAddClientsCmd(radioId, clientParams):
-    '''Build the "qwrap client add" command for a radio's "clients" config,
-    mirroring CueApQwrap.addQwrapClients()'s command construction.'''
+def buildAddClientsCmd(radioId, clientParams, mloEnabled=0):
+    '''Build a per-radio or shared MLO client-add command.'''
     count = clientParams.get('count')
     if not count:
         return None
     if not 1 <= count <= 28:
         raise ValueError(f'radio {radioId}: clients.count must be 1-28 (got {count})')
-
-    cmd = f'qwrap client add radios {radioId} num {count}'
+    cmd = f'qwrap client add num {count}' if mloEnabled else f'qwrap client add radios {radioId} num {count}'
     if clientParams.get('ipv4'):
         cmd += ' dhcp 1'
     if clientParams.get('ipv6'):
         cmd += ' ipv6 1'
     if clientParams.get('hostnamePrefix'):
         cmd += f' hostname-prefix {clientParams["hostnamePrefix"]}'
+    if mloEnabled:
+        cmd += ' mlo 1'
     return cmd
+
+
+def getMloEnabled(apInfo):
+    '''Read the AP-wide integer MLO switch (0 or 1).'''
+    mloEnabled = apInfo.get('mloEnabled', 0)
+    if type(mloEnabled) is not int or mloEnabled not in (0, 1):
+        raise ValueError('mloEnabled must be 0 or 1')
+    return mloEnabled
+
+
+def validateMloIpv6(session, radioItems, mloEnabled):
+    '''Require build 23.2.0F-12 or later only when adding MLO IPv6 clients.'''
+    if not mloEnabled or not any((params.get('clients') or {}).get('count') and
+                                (params.get('clients') or {}).get('ipv6') for _, params in radioItems):
+        return
+    output = session.configSend('show device info', timeout=30)
+    buildMatch = re.search(r'^\s*Device build(?: ID)?\s*:\s*(\S+)\s*$', output, re.I | re.M)
+    if not buildMatch:
+        raise RuntimeError('Could not read Device build from show device info; cannot verify MLO IPv6 support')
+    build = buildMatch[1]
+    versionMatch = re.fullmatch(r'(\d+)\.(\d+)\.(\d+)[A-Za-z]*-(\d+)', build)
+    if not versionMatch:
+        raise RuntimeError(f'Unrecognized device build {build!r}; cannot verify MLO IPv6 support')
+    if tuple(int(part) for part in versionMatch.groups()) < (23, 2, 0, 12):
+        raise ValueError(f'MLO IPv6 requires build 23.2.0F-12 or later (AP build: {build})')
+
+
+def configuredRadioItems(apInfo):
+    '''Copy radio parameters and group identical MLO settings into one command.'''
+    items = [(radio, dict(params)) for radio, params in apInfo.get('radios', {}).items() if params]
+    mloEnabled = getMloEnabled(apInfo)
+    if mloEnabled:
+        if len(items) not in (2, 3):
+            raise ValueError(
+                f'{apInfo["host"]}: MLO requires 2 or 3 nonempty radio dictionaries '
+                f'(got {len(items)}); fill two or three radios with identical settings')
+        firstParams = items[0][1]
+        if any(params != firstParams for _, params in items):
+            raise ValueError('MLO radios must have identical configuration and clients dictionaries')
+        for radio, params in items:
+            validateRadioPhy(radio, params)
+        return [(','.join(str(radio) for radio, _ in items), firstParams)]
+    return items
+
+
+def getQwrapRadioModes(session):
+    '''Read configured radio IDs and MLO state; older output defaults to non-MLO.'''
+    output = session.configSend('show qwrap', timeout=300)
+    if 'error' in output.lower() or not re.search(r'Qwrap Mode:', output, re.I):
+        raise RuntimeError(f'Could not read QWRAP radio modes: {output}')
+    modes = {}
+    for block in re.split(r'(?=RADIO-ID:\s*\d+)', output):
+        match = re.match(r'RADIO-ID:\s*(\d+)', block)
+        if not match:
+            continue
+        mloMatch = re.search(r'^\s*MLO:\s*(\S+)', block, re.M)
+        if mloMatch and mloMatch[1].lower() not in ('yes', 'no'):
+            raise RuntimeError(f'Unrecognized MLO state: {mloMatch[0]}')
+        modes[int(match[1])] = bool(mloMatch and mloMatch[1].lower() == 'yes')
+    return modes
+
+
+def prepareQwrapMode(session, mloEnabled):
+    '''Check MLO capability and deconfigure radios incompatible with the requested mode.'''
+    if mloEnabled:
+        capabilities = session.rootSend('cat /opt/ap/ap_capability.conf')
+        mloSupported = any(
+            re.sub(r'[^a-z0-9]', '', key.lower()) == 'wifimlocapability' and value.strip() == '1'
+            for line in capabilities.splitlines() if '=' in line
+            for key, value in [line.split('=', 1)])
+        if not mloSupported:
+            raise RuntimeError('MLO requires an AP reporting Wi-Fi MLO capability')
+    modes = getQwrapRadioModes(session)
+    for currentMode in (False, True):
+        radios = [str(radio) for radio, mode in modes.items() if mode == currentMode and mode != mloEnabled]
+        if radios:
+            cmd = f'no qwrap configure radio {",".join(radios)}'
+            if currentMode:
+                cmd = 'no qwrap configure mlo 1'
+            output = session.configSend(cmd, timeout=300)
+            if 'error' in output.lower():
+                raise RuntimeError(f'Failed to change QWRAP mode: {output}')
+
+
+def clientOperationRadios(session, radios, mloEnabled):
+    '''Validate actual MLO state and operate on shared clients once.'''
+    modes = getQwrapRadioModes(session)
+    linked = [radio for radio, mode in modes.items() if mode]
+    if bool(linked) != mloEnabled:
+        raise ValueError('Configured AP MLO mode differs from mloEnabled; configure radios first')
+    if linked:
+        if any(radio not in linked for radio in radios):
+            raise ValueError('Requested radios are not linked MLO radios')
+        return radios[:1]
+    return radios
 
 
 def collapseRange(ids):
@@ -321,10 +635,11 @@ def collapseRange(ids):
     return ','.join(ranges)
 
 
-def getCurrentClientIds(session, radioId):
+def getCurrentClientIds(session, radioId, output=None):
     '''Query the AP's current virtual client IDs for one radio by parsing
     "show qwrap" output, mirroring CueApQwrap._getCurrentClientIds()/getQwrapInfo().'''
-    output      = session.configSend('show qwrap', timeout=300)
+    if output is None:
+        output = session.configSend('show qwrap', timeout=300)
     radioBlocks = re.split(r'(?=RADIO-ID:\s*\d+)', output)
     for block in radioBlocks:
         match = re.match(r'RADIO-ID:\s*(\d+)', block)
@@ -468,25 +783,37 @@ def _applyPersist(session, host, persistOption):
     log.info(f'{host}: QWRAP config persistence {persistOption}d')
 
 
-def configureAp(apInfo, addClients=True, persistOption=None):
+def configureAp(apInfo, addClients=True, persistOption=None, clientIds=None, version=None):
     '''Configure each radio's qwrap SSID. If addClients is True (default),
-    also add virtual clients per radio's "clients" config right after it's
-    configured (used by --action configure). Pass addClients=False to only
-    configure radios and skip client add (used by --action radio-configure).
+    also add virtual clients, then configure portals and run portal auth/logoff
+    when a nested portal dictionary is present (used by --action configure).
+    Pass addClients=False to configure radios only and skip client/portal setup (used by --action radio-configure).
     If persistOption is 'enable'/'disable', toggles QWRAP config persistence
     on this AP before doing anything else (see --persist).'''
+    portalItems = portalRadioItems(apInfo, clientIds=clientIds, version=version, runActions=addClients)
+    radioItems = configuredRadioItems(apInfo)
+    mloEnabled = getMloEnabled(apInfo)
+    for radioId, params in radioItems:
+        checkParams = dict(params)
+        if params.get('eapType') == 'tls':
+            checkParams.setdefault('username', '')  # Derived from the certificate during upload.
+        buildConfigureCmd(radioId, checkParams, mloEnabled)
+        if addClients:
+            buildAddClientsCmd(radioId, params.get('clients', {}), mloEnabled)
     host              = apInfo['host']
     username, password = _apCredentials(apInfo)
     session           = QwrapSession(host, username, password)
     try:
+        if addClients:
+            validateMloIpv6(session, radioItems, mloEnabled)
         _applyPersist(session, host, persistOption)
-        for radioId, params in apInfo.get('radios', {}).items():
-            if not params:
-                log.info(f'{host}: radio {radioId} has no params, skipping')
-                continue
+        if radioItems:
+            prepareQwrapMode(session, mloEnabled)
+        clientsAdded = False
+        for radioId, params in radioItems:
             if params.get('eapType') == 'tls':
                 _uploadEapTlsCerts(session, host, username, password, params)
-            cmd    = buildConfigureCmd(radioId, params)
+            cmd    = buildConfigureCmd(radioId, params, mloEnabled)
             output = session.configSend(cmd, timeout=120)
             if 'error' in output.lower() or 'Qwrap configured on radios' not in output:
                 raise RuntimeError(f'{host} radio {radioId}: configure failed. Output:\n{output}')
@@ -498,14 +825,22 @@ def configureAp(apInfo, addClients=True, persistOption=None):
             if not clientParams:
                 log.info(f'{host}: radio {radioId} has no "clients" config, skipping client add')
                 continue
-            clientCmd = buildAddClientsCmd(radioId, clientParams)
+            clientCmd = buildAddClientsCmd(radioId, clientParams, mloEnabled)
             if not clientCmd:
                 log.info(f'{host}: radio {radioId} "clients" has no/zero count, skipping client add')
                 continue
             output = session.configSend(clientCmd, timeout=300)
             if 'error' in output.lower() or 'Adding only' in output:
                 raise RuntimeError(f'{host} radio {radioId}: add clients failed. Output:\n{output}')
+            clientsAdded = True
             log.info(f'{host}: radio {radioId} added {clientParams["count"]} client(s)')
+        if addClients and portalItems:
+            checkPortalRadios(session, portalItems)
+            configurePortalSettings(session, portalItems)
+            if clientsAdded and any(portal['action'] == 'auth' for _, portal in portalItems):
+                log.info(f'{host}: waiting {PORTAL_AUTH_DELAY} seconds before portal auth for client IP acquisition')
+                time.sleep(PORTAL_AUTH_DELAY)
+            runPortalClientActions(session, portalItems)
     finally:
         session.close()
 
@@ -526,12 +861,20 @@ def deconfigureAp(apInfo, persistOption=None):
             log.info(f'{host}: no radios configured in params, skipping')
             return
 
-        # Deconfigure the radios
-        radioStr = ','.join(str(r) for r in radios)
-        output   = session.configSend(f'no qwrap configure radio {radioStr}', timeout=300)
-        if 'error' in output.lower():
-            raise RuntimeError(f'{host}: deconfigure failed. Output:\n{output}')
-        log.info(f'{host}: deconfigured radios {radioStr}')
+        modes = getQwrapRadioModes(session)
+        for mloEnabled in (False, True):
+            selected = [radio for radio in radios if radio in modes and modes[radio] == mloEnabled]
+            if not selected:
+                continue
+            radioStr = ','.join(str(radio) for radio in selected)
+            cmd = f'no qwrap configure radio {radioStr}'
+            if mloEnabled:
+                cmd = 'no qwrap configure mlo 1'
+            output = session.configSend(cmd, timeout=300)
+            if 'error' in output.lower():
+                raise RuntimeError(f'{host}: deconfigure failed. Output:\n{output}')
+            log.info(f'{host}: deconfigured entire MLO group' if mloEnabled
+                     else f'{host}: deconfigured radios {radioStr}')
     finally:
         session.close()
 
@@ -541,20 +884,25 @@ def addClientsOnly(apInfo, persistOption=None):
     client-add). Assumes each radio's qwrap SSID is already configured. If
     persistOption is 'enable'/'disable', toggles QWRAP config persistence on
     this AP before doing anything else (see --persist).'''
+    radioItems = configuredRadioItems(apInfo)
+    mloEnabled = getMloEnabled(apInfo)
+    for radioId, params in radioItems:
+        buildAddClientsCmd(radioId, params.get('clients', {}), mloEnabled)
     host                = apInfo['host']
     username, password  = _apCredentials(apInfo)
     session             = QwrapSession(host, username, password)
     try:
+        validateMloIpv6(session, radioItems, mloEnabled)
         _applyPersist(session, host, persistOption)
-        for radioId, params in apInfo.get('radios', {}).items():
-            if not params:
-                log.info(f'{host}: radio {radioId} has no params, skipping')
-                continue
+        radios = [radio for radio, params in apInfo.get('radios', {}).items() if params]
+        if radios:
+            clientOperationRadios(session, radios, mloEnabled)
+        for radioId, params in radioItems:
             clientParams = params.get('clients')
             if not clientParams:
                 log.info(f'{host}: radio {radioId} has no "clients" config, skipping')
                 continue
-            clientCmd = buildAddClientsCmd(radioId, clientParams)
+            clientCmd = buildAddClientsCmd(radioId, clientParams, mloEnabled)
             if not clientCmd:
                 log.info(f'{host}: radio {radioId} "clients" has no/zero count, skipping')
                 continue
@@ -580,13 +928,17 @@ def removeClientsOnly(apInfo, persistOption=None):
         if not radios:
             log.info(f'{host}: no radios configured in params, skipping')
             return
+        mloEnabled = getMloEnabled(apInfo)
+        radios = clientOperationRadios(session, radios, mloEnabled)
         for radioId in radios:
             clientIds = getCurrentClientIds(session, radioId)
             if not clientIds:
                 log.info(f'{host}: radio {radioId} has no clients, skipping')
                 continue
             idRange = collapseRange(clientIds)
-            output  = session.configSend(f'qwrap client remove id {idRange} radio {radioId}', timeout=300)
+            cmd = (f'qwrap client remove id {idRange} mlo 1' if mloEnabled
+                   else f'qwrap client remove id {idRange} radio {radioId}')
+            output = session.configSend(cmd, timeout=300)
             if 'error' in output.lower():
                 raise RuntimeError(f'{host} radio {radioId}: client remove failed. Output:\n{output}')
             log.info(f'{host}: radio {radioId} clients removed (ids {idRange})')
@@ -609,6 +961,8 @@ def removeClientCount(apInfo, count, persistOption=None):
         if not radios:
             log.info(f'{host}: no radios configured in params, skipping')
             return
+        mloEnabled = getMloEnabled(apInfo)
+        radios = clientOperationRadios(session, radios, mloEnabled)
         for radioId in radios:
             clientIds = getCurrentClientIds(session, radioId)
             if not clientIds:
@@ -618,7 +972,9 @@ def removeClientCount(apInfo, count, persistOption=None):
                 raise RuntimeError(f'{host} radio {radioId}: cannot remove {count} clients, '
                                     f'only {len(clientIds)} present')
             idRange = collapseRange(sorted(clientIds)[-count:])
-            output  = session.configSend(f'qwrap client remove id {idRange} radio {radioId}', timeout=300)
+            cmd = (f'qwrap client remove id {idRange} mlo 1' if mloEnabled
+                   else f'qwrap client remove id {idRange} radio {radioId}')
+            output = session.configSend(cmd, timeout=300)
             if 'error' in output.lower():
                 raise RuntimeError(f'{host} radio {radioId}: client remove failed. Output:\n{output}')
             log.info(f'{host}: radio {radioId} removed {count} client(s) (ids {idRange})')
@@ -641,6 +997,8 @@ def disassociateClients(apInfo, persistOption=None):
         if not radios:
             log.info(f'{host}: no radios configured in params, skipping')
             return
+        if any(getQwrapRadioModes(session).values()):
+            raise ValueError('Client association control is not supported in MLO mode')
         for radioId in radios:
             clientIds = getCurrentClientIds(session, radioId)
             if not clientIds:
@@ -670,6 +1028,8 @@ def reassociateClients(apInfo, reAcquireIp, persistOption=None):
         if not radios:
             log.info(f'{host}: no radios configured in params, skipping')
             return
+        if any(getQwrapRadioModes(session).values()):
+            raise ValueError('Client association control is not supported in MLO mode')
         for radioId in radios:
             clientIds = getCurrentClientIds(session, radioId)
             if not clientIds:
@@ -800,7 +1160,10 @@ def runConcurrently(func, apList, actionName):
 EPILOG = '''\
 actions:
   qwrap-enable              Enable QWRAP mode if needed, wait for reboot, and verify mode
-  configure                 Configure radios and add clients (full setup)
+  configure                 Configure radios, add clients, then configure/authenticate portals when present
+  portal-configure          Apply nested portal settings only (internal/external)
+  portal-auth               Authenticate current/selected portal clients
+  portal-logoff             Log off current/selected portal clients
   deconfigure               Remove clients and deconfigure radios (full teardown)
   radio-configure           Configure radios only, skip adding clients
   client-add                Add clients only (radios must already be configured)
@@ -814,6 +1177,9 @@ actions:
   apply-qwrap-config-yaml   Apply a saved yaml (matched by the AP's live MAC) back to /opt/qwrap/qwrap_config.yaml on the AP, then reboot (fire-and-forget)
 
 examples:
+  python3 qwrap-manager.py --action portal-configure --ap 10.86.205.91
+  python3 qwrap-manager.py --action portal-auth --ap 10.86.205.91 --client-ids 1,4-8,28 --version 6
+  python3 qwrap-manager.py --action portal-logoff --ap 10.86.205.91
   python3 qwrap-manager.py --action qwrap-enable
   python3 qwrap-manager.py --action qwrap-enable --ap 10.86.205.157
   python3 qwrap-manager.py --action configure
@@ -859,6 +1225,7 @@ def parseArgs():
     required.add_argument('--action', required=True,
                            choices=['qwrap-enable', 'configure', 'deconfigure', 'radio-configure', 'client-add', 'client-remove',
                                     'client-remove-count', 'client-disassociate', 'client-reassociate',
+                                    'portal-configure', 'portal-auth', 'portal-logoff',
                                     'config-persist-enable', 'config-persist-disable',
                                     'save-qwrap-config-yaml', 'apply-qwrap-config-yaml'],
                            help='Action to perform on the target AP(s) (see "actions" below)')
@@ -873,10 +1240,18 @@ def parseArgs():
                            help='Re-acquire an IP address on reassociate (only used with --action client-reassociate --reacquire-ip)')
     optional.add_argument('--config-persist', choices=['enable', 'disable'], default=None,
                            help='Toggle QWRAP config persistence on each targeted AP before running --action (same session)')
+    optional.add_argument('--client-ids', type=portalClientIdsArgument, default=None, metavar='IDS',
+                           help='Portal client IDs/ranges, e.g. 1,4-8,28; overrides portal.clientIds')
+    optional.add_argument('--version', type=int, choices=[4, 6], default=None,
+                           help='Portal IP version; overrides portal.version and clients.ipv4/ipv6')
     optional.add_argument('--debug', action='store_true',
                            help='Enable debug logging (raw CLI/scp output, per-command detail)')
 
     args = parser.parse_args()
+
+    if args.client_ids is not None or args.version is not None:
+        if args.action not in ('configure', 'portal-auth', 'portal-logoff'):
+            parser.error('--client-ids/--version are only valid with configure, portal-auth or portal-logoff')
 
     if args.action == 'client-remove-count':
         if args.count is None:
@@ -927,7 +1302,13 @@ def main():
     if args.action == 'qwrap-enable':
         runConcurrently(enableQwrapMode, apList, 'qwrap-enable')
     elif args.action == 'configure':
-        runConcurrently(lambda apInfo: configureAp(apInfo, persistOption=args.config_persist), apList, 'configure')
+        runConcurrently(lambda apInfo: configureAp(apInfo, persistOption=args.config_persist,
+                                               clientIds=args.client_ids, version=args.version), apList, 'configure')
+    elif args.action in ('portal-configure', 'portal-auth', 'portal-logoff'):
+        portalAction = args.action.split('-', 1)[1]
+        runConcurrently(lambda apInfo: portalAp(apInfo, portalAction, clientIds=args.client_ids,
+                                               version=args.version, persistOption=args.config_persist),
+                         apList, args.action)
     elif args.action == 'deconfigure':
         runConcurrently(lambda apInfo: deconfigureAp(apInfo, persistOption=args.config_persist), apList, 'deconfigure')
     elif args.action == 'radio-configure':

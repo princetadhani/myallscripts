@@ -69,6 +69,7 @@ DEFAULT_CLI_PASSWORD = "arastra"
 AP_LIST = [
     {
         "host": "10.86.205.82",
+        "mloEnabled": 0,
         "radios": {
             0: {  # 2.4ghz
                 "ssid":             "S2-APHP-WPA3-T-SAE",
@@ -108,6 +109,7 @@ AP_LIST = [
 
     {
         "host": "10.86.205.240",
+        "mloEnabled": 0,
         "radios": {
             0: {  # 2.4ghz
                 "ssid":             "S2-APHP-WPA3-T-SAE",
@@ -147,6 +149,7 @@ AP_LIST = [
 
     {
         "host": "10.86.205.157",
+        "mloEnabled": 0,
         "radios": {
             0: {  # 2.4ghz
                 "ssid":             "S2-APHP-WPA3-T-SAE",
@@ -186,6 +189,7 @@ AP_LIST = [
 
     {
         "host": "10.86.205.90",
+        "mloEnabled": 0,
         "radios": {
             0: {  # 2.4ghz
                 "ssid":             "S2-APHP-WPA3-T-SAE",
@@ -225,6 +229,7 @@ AP_LIST = [
 
     {
         "host": "10.86.205.88",
+        "mloEnabled": 0,
         "radios": {
             0: {  # 2.4ghz
                 "ssid":             "S2-APHP-WPA3-T-SAE",
@@ -264,6 +269,7 @@ AP_LIST = [
 
     {
         "host": "10.86.205.49",
+        "mloEnabled": 0,
         "radios": {
             0: {  # 2.4ghz
                 "ssid":             "S2-APHP-WPA3-T-SAE",

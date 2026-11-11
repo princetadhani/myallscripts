@@ -68,6 +68,7 @@ AP_LIST = [
 
     {   # AP-1 1-C400--F031BF--S2-QWRAP
         "host": "10.86.205.82",
+        "mloEnabled": 0,
         "radios": {
             0: {  # 2.4ghz
                 "ssid":             "S2-Agni-Office",
@@ -129,6 +130,7 @@ AP_LIST = [
 
     {   # AP-2 1-C430--05D47F--S2-QWRAP
         "host": "10.86.205.240",
+        "mloEnabled": 0,
         "radios": {
             0: {  # 2.4ghz
                 "ssid":             "S2-Dynamic-Vlan",
@@ -177,6 +179,7 @@ AP_LIST = [
 
     {   # AP-3 1-C460D--C2750F--S2-QWRAP
         "host": "10.86.205.157",
+        "mloEnabled": 0,
         "radios": {
             0: {  # 2.4ghz
                 "ssid":             "S2-VlanPool",
@@ -215,51 +218,62 @@ AP_LIST = [
     },
 
 
-    # {   # AP-4 2-C460D--C274BF--S2-QWRAP
-    #     "host": "10.86.205.90",
-    #     "radios": {
-    #         0: {  # 2.4ghz
-    #             "ssid":             "S2-APHP-WPA3-T-SAE",
-    #             "security":         "wpa2",
-    #             "passphrase":       "Hello@123",
-    #             "portalType":       "internal",
-    #             "clients": {
-    #                 "count":          28,
-    #                 "hostnamePrefix": "Portal",
-    #                 "ipv4":           0,
-    #                 "ipv6":           1,
-    #             },
-    #         },
-    #         1: {  # 5ghz
-    #             "ssid":             "S2-APHP-WPA3-T-SAE",
-    #             "security":         "wpa3",
-    #             "passphrase":       "Hello@123",
-    #             "portalType":       "internal",
-    #             "clients": {
-    #                 "count":          28,
-    #                 "hostnamePrefix": "Portal",
-    #                 "ipv4":           0,
-    #                 "ipv6":           1,
-    #             },
-    #         },
-    #         2: {  # 6ghz
-    #             "ssid":             "S2-APHP-WPA3-T-SAE",
-    #             "security":         "wpa3",
-    #             "passphrase":       "Hello@123",
-    #             "portalType":       "internal",
-    #             "clients": {
-    #                 "count":          28,
-    #                 "hostnamePrefix": "Portal",
-    #                 "ipv4":           0,
-    #                 "ipv6":           1,
-    #             },
-    #         },
-    #     },
-    # },
+    {   # AP-4 2-C460D--C274BF--S2-QWRAP
+        "host": "10.86.205.90",
+        "mloEnabled": 0,
+        "radios": {
+            0: {  # 2.4ghz
+                "ssid":             "S1-APHP-WPA3-SAE",
+                "security":         "wpa3",
+                "passphrase":       "Hello@123",
+                "portal": {  # Optional; remove this dictionary when no portal is used
+                    "portalType": "internal",  # internal or external
+                    "action": "auth",       # auth or logoff during --action configure
+                },
+                "clients": {
+                    "count":          2,
+                    "hostnamePrefix": "",
+                    "ipv4":           1,
+                    "ipv6":           0,
+                },
+            },
+            1: {  # 5ghz
+                "ssid":             "S1-APHP-WPA3-SAE",
+                "security":         "wpa3",
+                "passphrase":       "Hello@123",
+                "portal": {  # Optional; remove this dictionary when no portal is used
+                    "portalType": "internal",  # internal or external
+                    "action": "auth",       # auth or logoff during --action configure
+                },
+                "clients": {
+                    "count":          2,
+                    "hostnamePrefix": "",
+                    "ipv4":           1,
+                    "ipv6":           0,
+                },
+            },
+            2: {  # 6ghz
+                "ssid":             "S1-APHP-WPA3-SAE",
+                "security":         "wpa3",
+                "passphrase":       "Hello@123",
+                "portal": {  # Optional; remove this dictionary when no portal is used
+                    "portalType": "internal",  # internal or external
+                    "action": "auth",       # auth or logoff during --action configure
+                },
+                "clients": {
+                    "count":          2,
+                    "hostnamePrefix": "",
+                    "ipv4":           1,
+                    "ipv6":           0,
+                },
+            },
+        },
+    },
 
 
     {   # AP-5 3-C460D--C27D2F--S2-QWRAP
         "host": "10.86.205.88",
+        "mloEnabled": 0,
         "radios": {
             0: {  # 2.4ghz
                 "ssid":             "S2-OWE-Firewall",
@@ -297,6 +311,7 @@ AP_LIST = [
 
     {   #AP-6 1-O405--20203F--S2-QWRAP
         "host": "10.86.205.49",
+        "mloEnabled": 0,
         "radios": {
             0: {  # 2.4ghz
                 "ssid":             "S2-GPSK",

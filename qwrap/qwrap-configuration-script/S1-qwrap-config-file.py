@@ -67,6 +67,7 @@ AP_LIST = [
     
     {
         "host": "10.86.205.122",
+        "mloEnabled": 0,
         "radios": {
             0: {  # 2.4ghz
                 "ssid":             "S1-Agni-Corp",
@@ -118,6 +119,7 @@ AP_LIST = [
 
     {   # AP-2: 
         "host": "10.86.204.204",
+        "mloEnabled": 0,
         "radios": {
             0: {  # 2.4ghz
                 "ssid":             "S1-GPSK",
@@ -163,6 +165,7 @@ AP_LIST = [
 
     {   # AP-3 
         "host": "10.86.205.60",
+        "mloEnabled": 0,
         "radios": {
             0: {  # 2.4ghz
                 "ssid":             "S1-Vxlan-VlanPool",
@@ -213,6 +216,7 @@ AP_LIST = [
 
     {   # AP-4 
         "host": "10.86.204.227",
+        "mloEnabled": 0,
         "radios": {
             0: {  # 2.4ghz
                 "ssid":             "S1-EoGRE",
@@ -263,6 +267,7 @@ AP_LIST = [
 
     {   # AP-5
         "host": "10.86.205.165",
+        "mloEnabled": 0,
         "radios": {
             0: {  # 2.4ghz
                 "ssid":             "S1-NAT-PSK",
