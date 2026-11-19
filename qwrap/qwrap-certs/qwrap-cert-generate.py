@@ -1,4 +1,3 @@
-import hashlib
 import json
 import os
 import sys
@@ -172,21 +171,13 @@ def main():
 
     print(f"\n--- Generating RadSec Client Certificates for: {username} ---")
 
-    # Keep the certificate CN intact; use an upload-safe prefix for filenames.
-    cn_hash = hashlib.sha256(username.encode("utf-8")).hexdigest()[:5]
-    safe_cn = username.replace("@", "_")
-    # Reserve space for the hash and the longest suffix, including temp files.
-    max_cn_bytes = 255 - len(f"-{cn_hash}-client_ext.cnf")
-    safe_cn = safe_cn.encode("utf-8")[:max_cn_bytes].decode("utf-8", errors="ignore")
-    filename_prefix = f"{safe_cn}-{cn_hash}"
-
-    # Output: folder per client with sanitized CN-hash-prefixed filenames.
+    # Output: folder per client with CN-prefixed filenames
     out_dir     = username
-    client_cert = os.path.join(out_dir, f"{filename_prefix}-client.pem")
-    client_key  = os.path.join(out_dir, f"{filename_prefix}-key.pem")
-    ca_copy     = os.path.join(out_dir, f"{filename_prefix}-ca.pem")
-    csr_file    = os.path.join(out_dir, f"{filename_prefix}-client.csr")
-    ext_config  = os.path.join(out_dir, f"{filename_prefix}-client_ext.cnf")
+    client_cert = os.path.join(out_dir, f"{username}-client.pem")
+    client_key  = os.path.join(out_dir, f"{username}-key.pem")
+    ca_copy     = os.path.join(out_dir, f"{username}-ca.pem")
+    csr_file    = os.path.join(out_dir, f"{username}-client.csr")
+    ext_config  = os.path.join(out_dir, f"{username}-client_ext.cnf")
 
     os.makedirs(out_dir, exist_ok=True)
 
@@ -235,11 +226,11 @@ def main():
     if should_copy == "y":
         ap_ip = input("Enter AP IP address: ").strip()
 
-        # Preserve the generated filenames on the remote destination as well.
+        # Files uploaded using CN prefixes on the remote destination as well
         files_to_upload = [
-            (client_cert, os.path.basename(client_cert)),
-            (client_key,  os.path.basename(client_key)),
-            (ca_copy,     os.path.basename(ca_copy)),
+            (client_cert, f"{username}-client.pem"),
+            (client_key,  f"{username}-key.pem"),
+            (ca_copy,     f"{username}-ca.pem"),
         ]
 
         scp_to_ap(ap_ip, files_to_upload)

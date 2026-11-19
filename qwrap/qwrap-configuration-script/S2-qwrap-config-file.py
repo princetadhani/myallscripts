@@ -71,7 +71,7 @@ AP_LIST = [
         "mloEnabled": 0,
         "radios": {
             0: {  # 2.4ghz
-                "ssid":             "S2-Agni-Office",
+                "ssid":             "S2-Agni-Office-192Bit",
                 "security":         "wpa3-dot1x",
                 "eapType":          "tls",
                 "digitalCertPath":  "/Users/prince.tadhani/myallscripts/qwrap/qwrap-certs/qwrapAP3079@qwrap.com/client.pem",
@@ -89,7 +89,7 @@ AP_LIST = [
                 },
             },
             1: {  # 5ghz
-                "ssid":             "S2-Agni-Office",
+                "ssid":             "S2-Agni-Office-192Bit",
                 "security":         "wpa3-dot1x",
                 "eapType":          "tls",
                 "digitalCertPath":  "/Users/prince.tadhani/myallscripts/qwrap/qwrap-certs/qwrapAP3080@qwrap.com/client.pem",
@@ -107,7 +107,7 @@ AP_LIST = [
                 },
             },
             2: {  # 6ghz
-                "ssid":             "S2-Agni-Office",
+                "ssid":             "S2-Agni-Office-192Bit",
                 "security":         "wpa3-dot1x",
                 "eapType":          "tls",
                 "digitalCertPath":  "/Users/prince.tadhani/myallscripts/qwrap/qwrap-certs/qwrapAP3079@qwrap.com/client.pem",
@@ -157,7 +157,7 @@ AP_LIST = [
                     "hostnamePrefix": "",
                     "ipv4":           0,
                     "ipv6":           1,
-                },
+},              
             },
             2: {  # 6ghz
                "ssid":             "S2-Dynamic-Vlan",
@@ -223,48 +223,48 @@ AP_LIST = [
         "mloEnabled": 0,
         "radios": {
             0: {  # 2.4ghz
-                "ssid":             "S1-APHP-WPA3-SAE",
+                "ssid":             "S2-APHP-WPA3-T-SAE",
                 "security":         "wpa3",
                 "passphrase":       "Hello@123",
-                "portal": {  # Optional; remove this dictionary when no portal is used
-                    "portalType": "internal",  # internal or external
-                    "action": "auth",       # auth or logoff during --action configure
+                "portal": {                     # Optional; remove this dictionary when no portal is used
+                    "portalType": "internal",   # internal or external
+                    "action": "auth",           # auth or logoff during --action configure
                 },
                 "clients": {
-                    "count":          2,
+                    "count":          28,
                     "hostnamePrefix": "",
-                    "ipv4":           1,
-                    "ipv6":           0,
+                    "ipv4":           0,
+                    "ipv6":           1,
                 },
             },
             1: {  # 5ghz
-                "ssid":             "S1-APHP-WPA3-SAE",
+                "ssid":             "S2-APHP-WPA3-T-SAE",
                 "security":         "wpa3",
                 "passphrase":       "Hello@123",
-                "portal": {  # Optional; remove this dictionary when no portal is used
-                    "portalType": "internal",  # internal or external
-                    "action": "auth",       # auth or logoff during --action configure
+                "portal": {                     # Optional; remove this dictionary when no portal is used
+                    "portalType": "internal",   # internal or external
+                    "action": "auth",           # auth or logoff during --action configure
                 },
                 "clients": {
-                    "count":          2,
+                    "count":          28,
                     "hostnamePrefix": "",
-                    "ipv4":           1,
-                    "ipv6":           0,
+                    "ipv4":           0,
+                    "ipv6":           1,
                 },
             },
             2: {  # 6ghz
-                "ssid":             "S1-APHP-WPA3-SAE",
+                "ssid":             "S2-APHP-WPA3-T-SAE",
                 "security":         "wpa3",
                 "passphrase":       "Hello@123",
-                "portal": {  # Optional; remove this dictionary when no portal is used
-                    "portalType": "internal",  # internal or external
-                    "action": "auth",       # auth or logoff during --action configure
+                "portal": {                     # Optional; remove this dictionary when no portal is used
+                    "portalType": "internal",   # internal or external
+                    "action": "auth",           # auth or logoff during --action configure
                 },
                 "clients": {
-                    "count":          2,
+                    "count":          28,
                     "hostnamePrefix": "",
-                    "ipv4":           1,
-                    "ipv6":           0,
+                    "ipv4":           0,
+                    "ipv6":           1,
                 },
             },
         },

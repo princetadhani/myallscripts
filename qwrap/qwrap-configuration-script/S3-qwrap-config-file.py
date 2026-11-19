@@ -74,35 +74,93 @@ DEFAULT_CLI_PASSWORD = "arastra"
 #########################################################################################################################################
 #                                             Define the AP's here which need to configure                                              #
 #########################################################################################################################################
-AP_LIST = [
+AP_LIST = [ 
     
-
-    {
-        "host": "10.87.169.243",
+    {   # 1-C430E--00AC7F--S3-QWRAP
+        # "host": "10.87.169.175",
+        "host": "10.87.169.130",
         "mloEnabled": 0,
         "radios": {
             0: {  # 2.4ghz
-                "ssid":             "S3-WPA2.1X-Agni-VxLAN",
-                "security":         "wpa2-dot1x",
-                "eapType":          "tls",
-                "digitalCertPath":  "/Users/prince.tadhani/myallscripts/qwrap/qwrap-certs/vxlan-vni-932@qwrap.com/vxlan-vni-932_qwrap.com-c9609-client.pem",
-                "privateKeyPath":   "/Users/prince.tadhani/myallscripts/qwrap/qwrap-certs/vxlan-vni-932@qwrap.com/vxlan-vni-932_qwrap.com-c9609-key.pem",
-                "serverCaCertPath": "/Users/prince.tadhani/myallscripts/qwrap/qwrap-certs/vxlan-vni-932@qwrap.com/vxlan-vni-932_qwrap.com-c9609-ca.pem",
+                "ssid":             "S3-3-1x-peap-dynamic-vlan",
+                "security":         "wpa3-dot1x",
+                "eapType":          "peap",
+                "username":         "S3-3-1x-peap-dynamic-vlan-SSID-VLAN-3601",
+                "password":         "S3-3-1x-peap-dynamic-vlan-SSID-VLAN-3601",
+                "keyMgmt":          "WPA-EAP-SHA256",
                 "clients": {
-                    "count":          1,
+                    "count":          5,
                     "hostnamePrefix": "",
                     "ipv4":           0,
                     "ipv6":           1,
                 },
             },
             1: {  # 5ghz
-                
+                "ssid":             "S3-3-1x-peap-dynamic-vlan",
+                "security":         "wpa3-dot1x",
+                "eapType":          "peap",
+                "username":         "S3-3-1x-peap-dynamic-vlan-Vlan-3602",
+                "password":         "S3-3-1x-peap-dynamic-vlan-Vlan-3602",
+                "clients": {
+                    "count":          5,
+                    "hostnamePrefix": "",
+                    "ipv4":           0,
+                    "ipv6":           1,
+                },  
             },
             2: {  # 6ghz
-                
+                "ssid":             "S3-3-1x-peap-dynamic-vlan",
+                "security":         "wpa3-dot1x",
+                "eapType":          "peap",
+                "username":         "Role-VLan3605-RA",
+                "password":         "Role-VLan3605-RA",
+                "clients": {
+                    "count":          5,
+                    "hostnamePrefix": "",
+                    "ipv4":           0,
+                    "ipv6":           1,
+                },
             },
         },
     },
+
+
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    # {
+    #     "host": "10.87.169.130",
+    #     "mloEnabled": 0,
+    #     "radios": {
+    #         0: {  # 2.4ghz
+    #             "ssid":             "S3-2-1x-agni-VxLAN",
+    #             "security":         "wpa2-dot1x",
+    #             "eapType":          "tls",
+    #             "digitalCertPath":  "/Users/prince.tadhani/myallscripts/qwrap/qwrap-certs/vxlan-vni-932@qwrap.com/vxlan-vni-932_qwrap.com-c9609-client.pem",
+    #             "privateKeyPath":   "/Users/prince.tadhani/myallscripts/qwrap/qwrap-certs/vxlan-vni-932@qwrap.com/vxlan-vni-932_qwrap.com-c9609-key.pem",
+    #             "serverCaCertPath": "/Users/prince.tadhani/myallscripts/qwrap/qwrap-certs/vxlan-vni-932@qwrap.com/vxlan-vni-932_qwrap.com-c9609-ca.pem",
+    #             "clients": {
+    #                 "count":          1,
+    #                 "hostnamePrefix": "",
+    #                 "ipv4":           0,
+    #                 "ipv6":           1,
+    #             },
+    #         },
+    #         1: {  # 5ghz
+                
+    #         },
+    #         2: {  # 6ghz
+                
+    #         },
+    #     },
+    # },
 
 
 ]
