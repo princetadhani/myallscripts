@@ -3,3 +3,6 @@ __pycache__/
 *.pyc
 venv/
 qwrap-configuration-script/qwrap-cli-to-config/qwrap-config-command.txt
+
+# Ignore subdirectories of qwrap-certs, keeping files directly inside it.
+/qwrap/qwrap-certs/*/
