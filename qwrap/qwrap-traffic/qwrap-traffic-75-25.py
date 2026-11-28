@@ -109,108 +109,68 @@ urllib3.disable_warnings(urllib3.exceptions.InsecureRequestWarning)
 #     },
 #
 AP_CONFIG: dict[str, dict] = {
-    "10.86.204.202": {
+   "10.87.169.175": {
+        "active_percent": 20,
+        "bands": {
+            # 0: {"veth_count": , "fileop_count": , "clientop_count": , "ip_mode": "", "target_type": ""},
+            # 1: {"veth_count": , "fileop_count": , "clientop_count": , "ip_mode": "", "target_type": ""},
+            2: {"veth_count": 28, "fileop_count": 2, "clientop_count": 2, "ip_mode": "IPv6", "target_type": "hostname"},
+        },
+    },
+
+   "10.87.169.130": {
         "active_percent": 8,
         "bands": {
-            0: {"veth_count": 28, "fileop_count": 1, "clientop_count": 2, "ip_mode": "IPv4", "target_type": "ip"},
-            1: {"veth_count": 28, "fileop_count": 2, "clientop_count": 2, "ip_mode": "IPv4", "target_type": "hostname"},
-            2: {"veth_count": 28, "fileop_count": 2, "clientop_count": 2, "ip_mode": "IPv4", "target_type": "ip"},
+            0: {"veth_count": 28, "fileop_count": 1, "clientop_count": 2, "ip_mode": "IPv6", "target_type": "hostname"},
+            1: {"veth_count": 28, "fileop_count": 2, "clientop_count": 2, "ip_mode": "IPv6", "target_type": "hostname"},
+            2: {"veth_count": 28, "fileop_count": 2, "clientop_count": 3, "ip_mode": "IPv6", "target_type": "hostname"},
         },
     },
 
-    "10.86.205.192": {
+    "10.87.169.87": {
+        "active_percent": 20,
+        "bands": {
+            # 0: {"veth_count": , "fileop_count": , "clientop_count": , "ip_mode": "", "target_type": ""},
+            # 1: {"veth_count": , "fileop_count": , "clientop_count": , "ip_mode": "", "target_type": ""},
+            2: {"veth_count": 28, "fileop_count": 2, "clientop_count": 2, "ip_mode": "IPv6", "target_type": "hostname"},
+        },
+    },
+
+    "10.87.169.17": {
         "active_percent": 8,
         "bands": {
-            0: {"veth_count": 28, "fileop_count": 1, "clientop_count": 2, "ip_mode": "IPv4", "target_type": "ip"},
-            1: {"veth_count": 28, "fileop_count": 2, "clientop_count": 2, "ip_mode": "IPv4", "target_type": "hostname"},
-            2: {"veth_count": 28, "fileop_count": 3, "clientop_count": 2, "ip_mode": "IPv4", "target_type": "ip"},
+            0: {"veth_count": 28, "fileop_count": 1, "clientop_count": 2, "ip_mode": "IPv6", "target_type": "ip"},
+            1: {"veth_count": 28, "fileop_count": 2, "clientop_count": 2, "ip_mode": "IPv6", "target_type": "ip"},
+            2: {"veth_count": 28, "fileop_count": 2, "clientop_count": 3, "ip_mode": "IPv6", "target_type": "ip"},
         },
     },
 
-    "10.86.204.243": {
+    "10.87.169.113": {
         "active_percent": 8,
         "bands": {
-            0: {"veth_count": 28, "fileop_count": 1, "clientop_count": 2, "ip_mode": "IPv4", "target_type": "hostname"},
-            1: {"veth_count": 28, "fileop_count": 2, "clientop_count": 1, "ip_mode": "IPv4", "target_type": "hostname"},
-            2: {"veth_count": 28, "fileop_count": 2, "clientop_count": 2, "ip_mode": "IPv4", "target_type": "hostname"},
+            0: {"veth_count": 28, "fileop_count": 1, "clientop_count": 2, "ip_mode": "IPv6", "target_type": "ip"},
+            1: {"veth_count": 28, "fileop_count": 2, "clientop_count": 2, "ip_mode": "IPv6", "target_type": "ip"},
+            2: {"veth_count": 28, "fileop_count": 2, "clientop_count": 3, "ip_mode": "IPv6", "target_type": "ip"},
         },
     },
 
-    "10.86.205.21": {
+    "10.87.169.112": {
         "active_percent": 8,
         "bands": {
-            0: {"veth_count": 28, "fileop_count": 1, "clientop_count": 2, "ip_mode": "IPv4", "target_type": "hostname"},
-            1: {"veth_count": 28, "fileop_count": 2, "clientop_count": 1, "ip_mode": "IPv4", "target_type": "hostname"},
-            2: {"veth_count": 28, "fileop_count": 2, "clientop_count": 2, "ip_mode": "IPv4", "target_type": "hostname"},
+            0: {"veth_count": 28, "fileop_count": 1, "clientop_count": 2, "ip_mode": "IPv6", "target_type": "hostname"},
+            1: {"veth_count": 28, "fileop_count": 2, "clientop_count": 2, "ip_mode": "IPv6", "target_type": "hostname"},
+            2: {"veth_count": 28, "fileop_count": 2, "clientop_count": 3, "ip_mode": "IPv6", "target_type": "hostname"},
         },
     },
 
-    "10.86.205.147": {
+    "10.87.169.243": {
         "active_percent": 8,
         "bands": {
-            0: {"veth_count": 28, "fileop_count": 1, "clientop_count": 2, "ip_mode": "IPv4", "target_type": "hostname"},
-            1: {"veth_count": 28, "fileop_count": 2, "clientop_count": 1, "ip_mode": "IPv4", "target_type": "hostname"},
-            2: {"veth_count": 28, "fileop_count": 2, "clientop_count": 2, "ip_mode": "IPv4", "target_type": "hostname"},
+            0: {"veth_count": 28, "fileop_count": 1, "clientop_count": 2, "ip_mode": "IPv6", "target_type": "hostname"},
+            1: {"veth_count": 28, "fileop_count": 2, "clientop_count": 2, "ip_mode": "IPv6", "target_type": "hostname"},
+            2: {"veth_count": 28, "fileop_count": 2, "clientop_count": 3, "ip_mode": "IPv6", "target_type": "hostname"},
         },
     },
-
-    "10.86.205.82": {
-        "active_percent": 5,
-        "bands": {
-            0: {"veth_count": 28, "fileop_count": 1, "clientop_count": 1, "ip_mode": "IPv6", "target_type": "hostname"},
-            1: {"veth_count": 28, "fileop_count": 2, "clientop_count": 1, "ip_mode": "IPv6", "target_type": "hostname"},
-            2: {"veth_count": 28, "fileop_count": 2, "clientop_count": 1, "ip_mode": "IPv6", "target_type": "hostname"},
-        },
-    },
-    
-    "10.86.205.240": {
-        "active_percent": 5,
-        "bands": {
-            0: {"veth_count": 28, "fileop_count": 1, "clientop_count": 1, "ip_mode": "IPv6", "target_type": "hostname"},
-            1: {"veth_count": 28, "fileop_count": 2, "clientop_count": 1, "ip_mode": "IPv6", "target_type": "hostname"},
-            2: {"veth_count": 28, "fileop_count": 2, "clientop_count": 1, "ip_mode": "IPv6", "target_type": "hostname"},
-        },
-    },
-    
-     "10.86.205.157": {
-        "active_percent": 5,
-        "bands": {
-            0: {"veth_count": 28, "fileop_count": 1, "clientop_count": 1, "ip_mode": "IPv6", "target_type": "hostname"},
-            1: {"veth_count": 28, "fileop_count": 2, "clientop_count": 1, "ip_mode": "IPv6", "target_type": "hostname"},
-            2: {"veth_count": 28, "fileop_count": 2, "clientop_count": 1, "ip_mode": "IPv6", "target_type": "hostname"},
-        },
-    },
-
-     "10.86.205.90": {
-        "active_percent": 5,
-        "bands": {
-            0: {"veth_count": 28, "fileop_count": 1, "clientop_count": 1, "ip_mode": "IPv6", "target_type": "hostname"},
-            1: {"veth_count": 28, "fileop_count": 2, "clientop_count": 1, "ip_mode": "IPv6", "target_type": "hostname"},
-            2: {"veth_count": 28, "fileop_count": 2, "clientop_count": 1, "ip_mode": "IPv6", "target_type": "hostname"},
-        },
-    },
-
-     "10.86.205.88": {
-        "active_percent": 5,
-        "bands": {
-            0: {"veth_count": 28, "fileop_count": 1, "clientop_count": 1, "ip_mode": "IPv6", "target_type": "hostname"},
-            1: {"veth_count": 28, "fileop_count": 2, "clientop_count": 1, "ip_mode": "IPv6", "target_type": "hostname"},
-            2: {"veth_count": 28, "fileop_count": 2, "clientop_count": 1, "ip_mode": "IPv6", "target_type": "hostname"},
-        },
-    },
-
-     "10.86.205.49": {
-        "active_percent": 5,
-        "bands": {
-            0: {"veth_count": 28, "fileop_count": 1, "clientop_count": 1, "ip_mode": "IPv6", "target_type": "hostname"},
-            1: {"veth_count": 28, "fileop_count": 2, "clientop_count": 1, "ip_mode": "IPv6", "target_type": "hostname"},
-            2: {"veth_count": 28, "fileop_count": 2, "clientop_count": 1, "ip_mode": "IPv6", "target_type": "hostname"},
-        },
-    },
-
-
-      
-       
 }
 
 MAX_VETH_PER_RADIO = 28
@@ -252,7 +212,7 @@ SEND_HEARTBEAT = 1
 #   0 -> each client repeats the SAME active-hour pattern every day of the
 #        week (classic weekly-recurring schedule — Mon through Sun identical
 #        for a given client); only the hour-of-day rotation applies.
-SEND_DAYWISE_VARIATION = 0
+SEND_DAYWISE_VARIATION = 1
 
 
 # --- Traffic pools ------------------------------------------------------------

@@ -7,41 +7,6 @@ py /Users/prince.tadhani/myallscripts/qwrap/qwrap-configuration-script/qwrap-man
 py /Users/prince.tadhani/myallscripts/qwrap/qwrap-configuration-script/qwrap-manager.py --action save-qwrap-config-yaml --ap 10.87.169.175,10.87.169.130,10.87.169.87,10.87.169.17,10.87.169.113,10.87.169.112,10.87.169.243 
 py /Users/prince.tadhani/myallscripts/qwrap/qwrap-configuration-script/qwrap-manager.py --action apply-qwrap-config-yaml --ap 10.87.169.175,10.87.169.130,10.87.169.87,10.87.169.17,10.87.169.113,10.87.169.112,10.87.169.243 
 
-QWRAP AP configuration file.
-
-Edit AP_LIST below. Each entry is one standalone QWRAP AP with up to 3 radios
-(0=2.4ghz, 1=5ghz, 2=6ghz). For a radio you don't want to touch, leave its
-dict as {} (skipped for configure/deconfigure).
-
-All possible per-radio fields are listed below (leave unused ones as None):
-
-    ssid              - SSID name                                                   
-    security          - "open" | "owe" | "wpa2" | "wpa2-dot1x" | "wpa3" | "wpa3-dot1x"  (all security types)
-    passphrase        - PSK/SAE passphrase                                              (wpa2 / wpa3)
-    eapType           - "peap" | "tls"                                                  (wpa2-dot1x / wpa3-dot1x)
-    username          - dot1x username                                                  (peap: required)   
-                                                                                        (tls: optional - auto-derived from digitalCertPath's CN if omitted, same as CueQwrapCluster)                   
-    password          - dot1x password                                                  (peap only)
-    digitalCertPath   - client cert .pem LOCAL path on this laptop                      (tls only)
-    privateKeyPath    - private key .pem LOCAL path on this laptop                      (tls only)
-    serverCaCertPath  - CA cert .pem LOCAL path on this laptop                          (tls only)
-    keyMgmt           - "WPA-EAP" | "WPA-EAP-SHA256" | "FT-EAP" | "WPA-EAP-SUITE-B-192"
-    bssid             - Specific BSSID to connect to
-    ieee80211w        - "disabled" | "optional" | "required"
-    groupCipher       - "GCMP-256" | "CCMP"
-    pairwiseCipher    - "GCMP-256" | "CCMP"
-    portalType        - "internal"
-    protocol          - "N" | "VHT" | "HE" | "EHT"
-    channelWidth      - 20 | 40 | 80 | 160 | 320
-
-    clients           - Optional dictonary to add virtual clients to this radio after it's configured (mirrors qwraptor's Client Configuration panel):
-                             count          - Number of virtual clients to add (1-28)
-                             hostnamePrefix - Hostname prefix for the clients (default: None, uses device name)
-                             ipv4           - 1 to have clients acquire an IPv4 address via DHCP (default: 0)
-                             ipv6           - 1 to have clients acquire an IPv6 address (default: 0)
-                         To add clients to a radio: define the "clients" dict with a count (1-28) i.e "count":          28.
-                         To NOT add clients to a radio: either don't define the "clients" dict at all, or define it with count: 0.
-
 NOTE: keyMgmt "WPA-EAP-SUITE-B-192" generally requires groupCipher/pairwiseCipher
       "GCMP-256" and disables FT roaming (FT-EAP not settable together with it).
 
@@ -54,42 +19,28 @@ NOTE: For eapType "tls", digitalCertPath/privateKeyPath/serverCaCertPath must be
       digitalCertPath's certificate commonName (CN) - you can remove that field
       entirely for eapType "tls".
 """
-
-# Global CLI credentials used for every AP (only add "cliUsername"/"cliPassword"
-# keys to a specific AP dict below if that one AP needs different credentials).
 DEFAULT_CLI_USERNAME = "root"
 DEFAULT_CLI_PASSWORD = "arastra"
 
-
-# TEMPLATE - copy this block per AP, paste into AP_LIST below, fill in the host
-# IP and only the fields you need per radio - remove any field you don't need.
-# Leave a radio as {} (or remove its line) to skip it entirely - it will NOT be
-# configured/deconfigured.
-#
-# Fields pre-filled with "opt1 | opt2 | ..." are pick-one enums - replace the
-# whole string with just the option you want (e.g. "security": "wpa3"). Fields
-# left as "" (ssid, passphrase, username, password, bssid, cert paths) are
-# free-text - fill in your own value.
 
 #########################################################################################################################################
 #                                             Define the AP's here which need to configure                                              #
 #########################################################################################################################################
 AP_LIST = [ 
-    
-    {   # 1-C430E--00AC7F--S3-QWRAP
-        # "host": "10.87.169.175",
-        "host": "10.87.169.130",
-        "mloEnabled": 0,
+
+    {
+        "host": "10.87.169.175",
+        "mloEnabled": 1,
         "radios": {
             0: {  # 2.4ghz
                 "ssid":             "S3-3-1x-peap-dynamic-vlan",
                 "security":         "wpa3-dot1x",
                 "eapType":          "peap",
-                "username":         "S3-3-1x-peap-dynamic-vlan-SSID-VLAN-3601",
-                "password":         "S3-3-1x-peap-dynamic-vlan-SSID-VLAN-3601",
-                "keyMgmt":          "WPA-EAP-SHA256",
+                "username":         "Role-VLan3605-RA",
+                "password":         "Role-VLan3605-RA",
+                "keyMgmt":          "FT-EAP",
                 "clients": {
-                    "count":          5,
+                    "count":          28,
                     "hostnamePrefix": "",
                     "ipv4":           0,
                     "ipv6":           1,
@@ -99,14 +50,15 @@ AP_LIST = [
                 "ssid":             "S3-3-1x-peap-dynamic-vlan",
                 "security":         "wpa3-dot1x",
                 "eapType":          "peap",
-                "username":         "S3-3-1x-peap-dynamic-vlan-Vlan-3602",
-                "password":         "S3-3-1x-peap-dynamic-vlan-Vlan-3602",
+                "username":         "Role-VLan3605-RA",
+                "password":         "Role-VLan3605-RA",
+                "keyMgmt":          "FT-EAP",
                 "clients": {
-                    "count":          5,
+                    "count":          28,
                     "hostnamePrefix": "",
                     "ipv4":           0,
                     "ipv6":           1,
-                },  
+                },
             },
             2: {  # 6ghz
                 "ssid":             "S3-3-1x-peap-dynamic-vlan",
@@ -114,8 +66,99 @@ AP_LIST = [
                 "eapType":          "peap",
                 "username":         "Role-VLan3605-RA",
                 "password":         "Role-VLan3605-RA",
+                "keyMgmt":          "FT-EAP",
                 "clients": {
-                    "count":          5,
+                    "count":          28,
+                    "hostnamePrefix": "",
+                    "ipv4":           0,
+                    "ipv6":           1,
+                },
+            },
+        },
+    },
+
+   
+    {
+        "host": "10.87.169.130",
+        "mloEnabled": 0,
+        "radios": {
+            0: {  # 2.4ghz
+                "ssid":             "S3-2-1x-agni-VxLAN",
+                "security":         "wpa2-dot1x",
+                "eapType":          "tls",
+                "digitalCertPath":  "/Users/prince.tadhani/myallscripts/qwrap/qwrap-certs/vxlan-vni-932@qwrap.com/vxlan-vni-932@qwrap.com-client.pem",
+                "privateKeyPath":   "/Users/prince.tadhani/myallscripts/qwrap/qwrap-certs/vxlan-vni-932@qwrap.com/vxlan-vni-932@qwrap.com-key.pem",
+                "serverCaCertPath": "/Users/prince.tadhani/myallscripts/qwrap/qwrap-certs/vxlan-vni-932@qwrap.com/vxlan-vni-932@qwrap.com-ca.pem",
+                "clients": {
+                    "count":          28,
+                    "hostnamePrefix": "",
+                    "ipv4":           0,
+                    "ipv6":           1,
+                },
+            },
+            1: {  # 5ghz
+                "ssid":             "S3-2-1x-agni-VxLAN",
+                "security":         "wpa2-dot1x",
+                "eapType":          "tls",
+                "digitalCertPath":  "/Users/prince.tadhani/myallscripts/qwrap/qwrap-certs/vxlan-vni-932@qwrap.com/vxlan-vni-932@qwrap.com-client.pem",
+                "privateKeyPath":   "/Users/prince.tadhani/myallscripts/qwrap/qwrap-certs/vxlan-vni-932@qwrap.com/vxlan-vni-932@qwrap.com-key.pem",
+                "serverCaCertPath": "/Users/prince.tadhani/myallscripts/qwrap/qwrap-certs/vxlan-vni-932@qwrap.com/vxlan-vni-932@qwrap.com-ca.pem",
+                "clients": {
+                    "count":          28,
+                    "hostnamePrefix": "",
+                    "ipv4":           0,
+                    "ipv6":           1,
+                },
+            },
+            2: {  # 6ghz
+                "ssid":             "S3-3-1x-peap-dynamic-vlan",
+                "security":         "wpa3-dot1x",
+                "eapType":          "peap",
+                "username":         "S3-3-1x-peap-dynamic-vlan-Vlan-3606",
+                "password":         "S3-3-1x-peap-dynamic-vlan-Vlan-3606",
+                "keyMgmt":          "FT-EAP",
+                "clients": {
+                    "count":          28,
+                    "hostnamePrefix": "",
+                    "ipv4":           0,
+                    "ipv6":           1,
+                },
+            },
+        },
+    },
+
+    {
+        "host": "10.87.169.87",
+        "mloEnabled": 1,
+        "radios": {
+            0: {  # 2.4ghz
+                "ssid":             "S3-3-sae-ssid-scheduling",
+                "security":         "wpa3",
+                "passphrase":       "Hello@123",
+                "clients": {
+                    "count":          28,
+                    "hostnamePrefix": "",
+                    "ipv4":           0,
+                    "ipv6":           1,
+                },
+            },
+            1: {  # 5ghz
+                "ssid":             "S3-3-sae-ssid-scheduling",
+                "security":         "wpa3",
+                "passphrase":       "Hello@123",
+                "clients": {
+                    "count":          28,
+                    "hostnamePrefix": "",
+                    "ipv4":           0,
+                    "ipv6":           1,
+                },
+            },
+            2: {  # 6ghz
+                "ssid":             "S3-3-sae-ssid-scheduling",
+                "security":         "wpa3",
+                "passphrase":       "Hello@123",
+                "clients": {
+                    "count":          28,
                     "hostnamePrefix": "",
                     "ipv4":           0,
                     "ipv6":           1,
@@ -125,42 +168,193 @@ AP_LIST = [
     },
 
 
-    
-    
-    
-    
-    
-    
-    
-    
-    
-    
-    # {
-    #     "host": "10.87.169.130",
-    #     "mloEnabled": 0,
-    #     "radios": {
-    #         0: {  # 2.4ghz
-    #             "ssid":             "S3-2-1x-agni-VxLAN",
-    #             "security":         "wpa2-dot1x",
-    #             "eapType":          "tls",
-    #             "digitalCertPath":  "/Users/prince.tadhani/myallscripts/qwrap/qwrap-certs/vxlan-vni-932@qwrap.com/vxlan-vni-932_qwrap.com-c9609-client.pem",
-    #             "privateKeyPath":   "/Users/prince.tadhani/myallscripts/qwrap/qwrap-certs/vxlan-vni-932@qwrap.com/vxlan-vni-932_qwrap.com-c9609-key.pem",
-    #             "serverCaCertPath": "/Users/prince.tadhani/myallscripts/qwrap/qwrap-certs/vxlan-vni-932@qwrap.com/vxlan-vni-932_qwrap.com-c9609-ca.pem",
-    #             "clients": {
-    #                 "count":          1,
-    #                 "hostnamePrefix": "",
-    #                 "ipv4":           0,
-    #                 "ipv6":           1,
-    #             },
-    #         },
-    #         1: {  # 5ghz
-                
-    #         },
-    #         2: {  # 6ghz
-                
-    #         },
-    #     },
-    # },
+    {
+        "host": "10.87.169.17",
+        "mloEnabled": 0,
+        "radios": {
+            0: {  # 2.4ghz
+                "ssid":             "S3-2-psk-pub-GUA-VlanPool",
+                "security":         "wpa2",
+                "passphrase":       "Hello@123",
+                "clients": {
+                    "count":          28,
+                    "hostnamePrefix": "",
+                    "ipv4":           0,
+                    "ipv6":           1,
+                },
+            },
+            1: {  # 5ghz
+                "ssid":             "S3-2-psk-pub-GUA-VlanPool",
+                "security":         "wpa2",
+                "passphrase":       "Hello@123",
+                "clients": {
+                    "count":          28,
+                    "hostnamePrefix": "",
+                    "ipv4":           0,
+                    "ipv6":           1,
+                },
+            },
+            2: {  # 6ghz
+                "ssid":             "S3-3-sae-ssid-scheduling",
+                "security":         "wpa3",
+                "passphrase":       "Hello@123",
+                "clients": {
+                    "count":          28,
+                    "hostnamePrefix": "",
+                    "ipv4":           0,
+                    "ipv6":           1,
+                },
+            },
+        },
+    },
 
+
+    {
+        "host": "10.87.169.113",
+        "mloEnabled": 0,
+        "radios": {
+            0: {  # 2.4ghz
+                "ssid":             "S3-OWE-internal-portal",
+                "security":         "owe",
+                "portal": {                     # Optional; remove this dictionary when no portal is used
+                    "portalType": "internal",   # internal or external
+                    "action": "auth",           # auth or logoff during --action configure
+                },
+                "clients": {
+                    "count":          28,
+                    "hostnamePrefix": "",
+                    "ipv4":           0,
+                    "ipv6":           1,
+                },
+            },
+            1: {  # 5ghz
+                "ssid":             "S3-OWE-internal-portal",
+                "security":         "owe",
+                "portal": {                     # Optional; remove this dictionary when no portal is used
+                    "portalType": "internal",   # internal or external
+                    "action": "auth",           # auth or logoff during --action configure
+                },
+                "clients": {
+                    "count":          28,
+                    "hostnamePrefix": "",
+                    "ipv4":           0,
+                    "ipv6":           1,
+                },
+            },
+            2: {  # 6ghz
+                "ssid":             "S3-OWE-internal-portal",
+                "security":         "owe",
+                "portal": {                     # Optional; remove this dictionary when no portal is used
+                    "portalType": "internal",   # internal or external
+                    "action": "auth",           # auth or logoff during --action configure
+                },
+                "clients": {
+                    "count":          28,
+                    "hostnamePrefix": "",
+                    "ipv4":           0,
+                    "ipv6":           1,
+                },
+            },
+        },
+    },
+
+    {
+        "host": "10.87.169.112",
+        "mloEnabled": 0,
+        "radios": {
+            0: {  # 2.4ghz
+                "ssid":             "S3-OWE-internal-portal",
+                "security":         "owe",
+                "portal": {                     # Optional; remove this dictionary when no portal is used
+                    "portalType": "internal",   # internal or external
+                    "action": "auth",           # auth or logoff during --action configure
+                },
+                "clients": {
+                    "count":          28,
+                    "hostnamePrefix": "",
+                    "ipv4":           0,
+                    "ipv6":           1,
+                },
+            },
+            1: {  # 5ghz
+                "ssid":             "S3-OWE-internal-portal",
+                "security":         "owe",
+                "portal": {                     # Optional; remove this dictionary when no portal is used
+                    "portalType": "internal",   # internal or external
+                    "action": "auth",           # auth or logoff during --action configure
+                },
+                "clients": {
+                    "count":          28,
+                    "hostnamePrefix": "",
+                    "ipv4":           0,
+                    "ipv6":           1,
+                },
+            },
+            2: {  # 6ghz
+                "ssid":             "S3-OWE-internal-portal",
+                "security":         "owe",
+                "portal": {                     # Optional; remove this dictionary when no portal is used
+                    "portalType": "internal",   # internal or external
+                    "action": "auth",           # auth or logoff during --action configure
+                },
+                "clients": {
+                    "count":          28,
+                    "hostnamePrefix": "",
+                    "ipv4":           0,
+                    "ipv6":           1,
+                },
+            },
+        },
+    },
+
+
+    {
+        "host": "10.87.169.243",
+        "mloEnabled": 1,
+        "radios": {
+            0: {  # 2.4ghz
+                "ssid":             "S3-3-1x-peap-dynamic-vlan",
+                "security":         "wpa3-dot1x",
+                "eapType":          "peap",
+                "username":         "S3-3-1x-peap-dynamic-vlan-Vlan-3603",
+                "password":         "S3-3-1x-peap-dynamic-vlan-Vlan-3603",
+                "keyMgmt":          "FT-EAP",
+                "clients": {
+                    "count":          28,
+                    "hostnamePrefix": "",
+                    "ipv4":           0,
+                    "ipv6":           1,
+                },
+            },
+            1: {  # 5ghz
+                "ssid":             "S3-3-1x-peap-dynamic-vlan",
+                "security":         "wpa3-dot1x",
+                "eapType":          "peap",
+                "username":         "S3-3-1x-peap-dynamic-vlan-Vlan-3603",
+                "password":         "S3-3-1x-peap-dynamic-vlan-Vlan-3603",
+                "keyMgmt":          "FT-EAP",
+                "clients": {
+                    "count":          28,
+                    "hostnamePrefix": "",
+                    "ipv4":           0,
+                    "ipv6":           1,
+                },
+            },
+            2: {  # 6ghz
+                "ssid":             "S3-3-1x-peap-dynamic-vlan",
+                "security":         "wpa3-dot1x",
+                "eapType":          "peap",
+                "username":         "S3-3-1x-peap-dynamic-vlan-Vlan-3603",
+                "password":         "S3-3-1x-peap-dynamic-vlan-Vlan-3603",
+                "keyMgmt":          "FT-EAP",
+                "clients": {
+                    "count":          28,
+                    "hostnamePrefix": "",
+                    "ipv4":           0,
+                    "ipv6":           1,
+                },
+            },
+        },
+    },
 
 ]
