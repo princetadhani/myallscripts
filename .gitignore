@@ -6,3 +6,11 @@ qwrap-configuration-script/qwrap-cli-to-config/qwrap-config-command.txt
 
 # Ignore subdirectories of qwrap-certs, keeping files directly inside it.
 /qwrap/qwrap-certs/*/
+
+# WiFiAgent installation archives
+/real-clients/mac/client-setup/wifiagent-*.zip
+/real-clients/windows/client-setup/wifiagent-*.zip
+
+# Client setup bundles
+/real-clients/mac/client-setup.zip
+/real-clients/windows/client-setup.zip
