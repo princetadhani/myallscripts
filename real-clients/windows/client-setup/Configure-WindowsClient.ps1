@@ -133,19 +133,47 @@ try {
         }
         Native 'powercfg.exe' @('/hibernate', 'off')
         Native 'powercfg.exe' @('/setactive', 'SCHEME_CURRENT')
-        # Official power-mode API: Best power efficiency overlay (Windows 10/11).
-        Add-Type -TypeDefinition @'
+ try {
+  # Windows 11 APIs use GUID pointers (ref/out), including on ARM64.
+  # Set each configured source separately; the effective mode may be overridden
+  # by Windows policy or other system signals.
+  Add-Type -TypeDefinition @'
 using System;
 using System.Runtime.InteropServices;
-public class LabPower {
- [DllImport("powrprof.dll")] public static extern uint PowerSetActiveOverlayScheme(Guid guid);
- [DllImport("powrprof.dll")] public static extern uint PowerGetEffectiveOverlayScheme(out Guid guid);
+public static class LabConfiguredPowerModes {
+ [DllImport("powrprof.dll", ExactSpelling=true)] public static extern uint PowerGetUserConfiguredACPowerMode(out Guid mode);
+ [DllImport("powrprof.dll", ExactSpelling=true)] public static extern uint PowerGetUserConfiguredDCPowerMode(out Guid mode);
+ [DllImport("powrprof.dll", ExactSpelling=true)] public static extern uint PowerSetUserConfiguredACPowerMode(ref Guid mode);
+ [DllImport("powrprof.dll", ExactSpelling=true)] public static extern uint PowerSetUserConfiguredDCPowerMode(ref Guid mode);
 }
 '@
-        $efficiency = [Guid]'961cc777-2547-4f9d-8174-7d86181b8a7a'
-        if ([LabPower]::PowerSetActiveOverlayScheme($efficiency) -ne 0) { throw 'Best power efficiency mode is unsupported by the active power plan/device' }
-        $effective = [Guid]::Empty
-        if ([LabPower]::PowerGetEffectiveOverlayScheme([ref]$effective) -ne 0 -or $effective -ne $efficiency) { throw 'Power mode verification failed' }
+  $efficiency=[Guid]'961cc777-2547-4f9d-8174-7d86181b8a7a'
+  foreach($source in @('ac','dc')) {
+   try {
+    $label=if($source -eq 'ac') { 'plugged in' } else { 'on battery' }
+    $current=[Guid]::Empty
+    if($source -eq 'ac') { $code=[LabConfiguredPowerModes]::PowerGetUserConfiguredACPowerMode([ref]$current) }
+    else { $code=[LabConfiguredPowerModes]::PowerGetUserConfiguredDCPowerMode([ref]$current) }
+    if($code -ne 0) { throw "Cannot read $label power mode (Windows error $code)." }
+    if($current -ne $efficiency) {
+     if($source -eq 'ac') { $code=[LabConfiguredPowerModes]::PowerSetUserConfiguredACPowerMode([ref]$efficiency) }
+     else { $code=[LabConfiguredPowerModes]::PowerSetUserConfiguredDCPowerMode([ref]$efficiency) }
+     if($code -ne 0) { throw "Cannot set $label power mode (Windows error $code)." }
+     Write-Output "  [UPDATED] Power mode ($label): Best power efficiency."
+    }
+    if($source -eq 'ac') { $code=[LabConfiguredPowerModes]::PowerGetUserConfiguredACPowerMode([ref]$current) }
+    else { $code=[LabConfiguredPowerModes]::PowerGetUserConfiguredDCPowerMode([ref]$current) }
+    if($code -ne 0 -or $current -ne $efficiency) { throw "Power mode readback failed ($label)." }
+    Write-Output "  [OK] Configured power mode ($label): Best power efficiency (verified)."
+   } catch {
+    $script:pending=$true
+    Write-Output ('  [PENDING] Power mode ('+$source+'): '+$_.Exception.Message+' Select Best power efficiency in Settings > System > Power & battery > Power mode if needed.')
+   }
+  }
+ } catch {
+  $script:pending=$true
+  Write-Output ('  [PENDING] '+$_.Exception.Message+' Select Best power efficiency for plugged in and battery in Settings > System > Power & battery > Power mode.')
+ }
         Write-Output '  Display 3 minutes; sleep/hibernate off; Dynamic Lock off; wake sign-in disabled.'
     }
     Step '3.9. UI Cleanup & App Removal' {

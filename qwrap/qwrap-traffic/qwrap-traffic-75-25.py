@@ -1,57 +1,11 @@
 #!/usr/bin/env python3
 """
-Reduced-load traffic configuration for WifiAgent Qwrap APs.
+Configure WifiAgent Qwrap traffic using granular AP_CONFIG or --default mass settings.
+ClientOp sessions randomly use HTTP/HTTPS/QUICT/TCPT; FileOp uses FTP/SFTP/TFTP.
+Transfers use 75% download / 25% upload probability. Active hours rotate hourly;
+idle hours are silent. Daywise variation is independently configured per mode.
 
-Per active (non-idle) virtual-client interface:
-  - BROWSING_SESSIONS_PER_CLIENT HTTPS GET sessions to random public websites
-    (lightweight browsing simulation; count set via BROWSING_SESSIONS_PER_CLIENT)
-  - clientop_count ClientOp sessions : randomly QUICT or TCPT (from discovery endpoints)
-  - fileop_count   FileOp sessions   : randomly sftp / ftp / tftp (from discovery endpoints)
-
-Additional features vs original:
-  - Configurable active/idle split via per-AP "active_percent" in AP_CONFIG
-    (falls back to the global ACTIVE_PERCENT constant if omitted)
-  - Per-AP, per-radio config dict (AP_CONFIG) specifying veth_count, fileop_count,
-    clientop_count, ip_mode (IPv4/IPv6/Dual) and target_type (hostname/ip)
-  - Dual-stack endpoint pools (v4 + v6) built from discovery API
-  - Time-based scheduling support (weekdays_schedule per session)
-  - 75/25 download/upload weighting on all fileop and clientop sessions
-  - Hourly active/idle rotation (see HOURS_BASE below) so every client gets a
-    turn running full traffic, with an optional idle-hour heartbeat (see
-    SEND_HEARTBEAT below) instead of going completely silent during its idle
-    hours.
-
-Why the idle-hour heartbeat (SEND_HEARTBEAT) exists:
-  Without it, a client is completely silent during its idle hours — no
-  traffic at all (this was the behavior before the per-hour idle heartbeat
-  was added). A client's veth/virtual interface is a simulated Wi-Fi client
-  association on the AP; if it sends zero traffic for its idle hours, from
-  the AP's/controller's perspective it looks like a client that's associated
-  but completely inactive — which is unrealistic for most real-world
-  traffic-simulation scenarios (real idle devices still do background
-  checks: DNS lookups, keepalives, notification polling, OS/app background
-  sync, captive-portal checks, etc.).
-  The heartbeat (build_idle_sessions — one lightweight HTTP GET
-  /wifiagent/dynamic, datasize=1, long interval of 600/900/1200s, lowest DSCP
-  priority) exists to:
-    - Keep the client "visibly alive" on the AP (still generating minimal
-      periodic activity) instead of going completely silent — more realistic
-      idle-device emulation.
-    - Prevent the AP/controller from potentially aging out, disassociating,
-      or flagging the client as inactive/dead due to total silence over a
-      multi-hour idle window.
-    - Avoid skewing traffic-pattern statistics on the AP side where a
-      "fully silent for hours" client might look anomalous compared to a
-      genuinely idle-but-present device.
-  It's intentionally tiny and low-priority (dscpvalue=0, 10-20 minute
-  intervals) so it doesn't meaningfully add load or count as "real" traffic —
-  it's just a presence signal, which is why it's tracked separately in
-  session counts rather than folded into the active browsing/clientop
-  numbers. Set SEND_HEARTBEAT = 0 to disable it entirely and go back to
-  fully silent idle hours.
-
-Usage:
-  python3 /Users/prince.tadhani/myallscripts/qwrap/qwrap-traffic/qwrap-traffic-75-25.py [--dry-run] [--ap HOST[,HOST...]] [--debug]
+Usage: python3 qwrap-traffic-75-25.py [--default] [--ap HOST[,HOST...]] [--dry-run]
 """
 
 import argparse
@@ -71,16 +25,56 @@ from urllib3.util.retry import Retry
 
 urllib3.disable_warnings(urllib3.exceptions.InsecureRequestWarning)
 
+# Mass mode is used ONLY with --default. 0 clients skips a radio.
+DEFAULT_BAND_CFG = {
+    "RADIO_2_4G_CLIENTS": 28,
+    "RADIO_5G_CLIENTS": 28,
+    "RADIO_6G_CLIENTS": 28,
+    "fileop_count": 5,
+    "clientop_count": 3,
+    "ip_mode": "ipv6",
+    "target_type": "hostname",
+    "active_percent": 75,
+    "daywise_variation": 1,  # 0 = repeat daily on same time; 
+                             # 1 = vary by time on weekday; 
+                             # "off" disables scheduling and ignores ACTIVE_PERCENT: all clients run continuously.
+}
+
+AP_IPS: list[str] = [
+#S1 qwrap:
+'10.86.205.122',
+'10.86.204.204',
+'10.86.205.60',
+'10.86.205.223',
+'10.86.204.227',
+'10.86.205.165',
+# For S2 QWRAP
+'10.86.205.82',
+'10.86.205.240',
+'10.86.205.157',
+'10.86.205.90',
+'10.86.205.88',
+'10.86.205.49',
+# For S3 Qwrap - ABZ
+'10.87.169.175',
+'10.87.169.130',
+'10.87.169.87',
+'10.87.169.17',
+'10.87.169.113',
+'10.87.169.112',
+'10.87.169.243'
+]
+
 # --- AP inventory -------------------------------------------------------------
-# 
+#
 # Per-AP, per-band configuration.
 # Each radio entry fully controls its own veth count + session counts + IP settings.
-# 
+#
 #   radio 0 -> 2.4 GHz   radio 1 -> 5 GHz   radio 2 -> 6 GHz
 #   veth_count     : how many veth_in_<radio>_* interfaces to configure (1..28, clamped to MAX_VETH_PER_RADIO)
 #   fileop_count   : number of FileOp sessions per active (non-idle) veth interface
-#   clientop_count : number of ClientOp (QUICT/TCPT) sessions per active veth interface (in addition to the 2 fixed HTTPS browsing sessions)
-#   ip_mode        : "IPv4" | "IPv6" | "Dual"
+#   clientop_count : number of ClientOp (HTTP/HTTPS/QUICT/TCPT) sessions per active veth interface
+#   ip_mode        : "ipv4" | "ipv6" | "dual" (lowercase only)
 #   target_type    : "hostname" | "ip"
 #
 # "active_percent": , (optional, per-AP): % of this AP's virtual clients that are
@@ -114,16 +108,16 @@ AP_CONFIG: dict[str, dict] = {
         "bands": {
             # 0: {"veth_count": , "fileop_count": , "clientop_count": , "ip_mode": "", "target_type": ""},
             # 1: {"veth_count": , "fileop_count": , "clientop_count": , "ip_mode": "", "target_type": ""},
-            2: {"veth_count": 28, "fileop_count": 2, "clientop_count": 2, "ip_mode": "IPv6", "target_type": "hostname"},
+            2: {"veth_count": 28, "fileop_count": 2, "clientop_count": 2, "ip_mode": "ipv6", "target_type": "hostname"},
         },
     },
 
    "10.87.169.130": {
         "active_percent": 8,
         "bands": {
-            0: {"veth_count": 28, "fileop_count": 1, "clientop_count": 2, "ip_mode": "IPv6", "target_type": "hostname"},
-            1: {"veth_count": 28, "fileop_count": 2, "clientop_count": 2, "ip_mode": "IPv6", "target_type": "hostname"},
-            2: {"veth_count": 28, "fileop_count": 2, "clientop_count": 3, "ip_mode": "IPv6", "target_type": "hostname"},
+            0: {"veth_count": 28, "fileop_count": 1, "clientop_count": 2, "ip_mode": "ipv6", "target_type": "hostname"},
+            1: {"veth_count": 28, "fileop_count": 2, "clientop_count": 2, "ip_mode": "ipv6", "target_type": "hostname"},
+            2: {"veth_count": 28, "fileop_count": 2, "clientop_count": 3, "ip_mode": "ipv6", "target_type": "hostname"},
         },
     },
 
@@ -132,43 +126,43 @@ AP_CONFIG: dict[str, dict] = {
         "bands": {
             # 0: {"veth_count": , "fileop_count": , "clientop_count": , "ip_mode": "", "target_type": ""},
             # 1: {"veth_count": , "fileop_count": , "clientop_count": , "ip_mode": "", "target_type": ""},
-            2: {"veth_count": 28, "fileop_count": 2, "clientop_count": 2, "ip_mode": "IPv6", "target_type": "hostname"},
+            2: {"veth_count": 28, "fileop_count": 2, "clientop_count": 2, "ip_mode": "ipv6", "target_type": "hostname"},
         },
     },
 
     "10.87.169.17": {
         "active_percent": 8,
         "bands": {
-            0: {"veth_count": 28, "fileop_count": 1, "clientop_count": 2, "ip_mode": "IPv6", "target_type": "ip"},
-            1: {"veth_count": 28, "fileop_count": 2, "clientop_count": 2, "ip_mode": "IPv6", "target_type": "ip"},
-            2: {"veth_count": 28, "fileop_count": 2, "clientop_count": 3, "ip_mode": "IPv6", "target_type": "ip"},
+            0: {"veth_count": 28, "fileop_count": 1, "clientop_count": 2, "ip_mode": "ipv6", "target_type": "ip"},
+            1: {"veth_count": 28, "fileop_count": 2, "clientop_count": 2, "ip_mode": "ipv6", "target_type": "ip"},
+            2: {"veth_count": 28, "fileop_count": 2, "clientop_count": 3, "ip_mode": "ipv6", "target_type": "ip"},
         },
     },
 
     "10.87.169.113": {
         "active_percent": 8,
         "bands": {
-            0: {"veth_count": 28, "fileop_count": 1, "clientop_count": 2, "ip_mode": "IPv6", "target_type": "ip"},
-            1: {"veth_count": 28, "fileop_count": 2, "clientop_count": 2, "ip_mode": "IPv6", "target_type": "ip"},
-            2: {"veth_count": 28, "fileop_count": 2, "clientop_count": 3, "ip_mode": "IPv6", "target_type": "ip"},
+            0: {"veth_count": 28, "fileop_count": 1, "clientop_count": 2, "ip_mode": "ipv6", "target_type": "ip"},
+            1: {"veth_count": 28, "fileop_count": 2, "clientop_count": 2, "ip_mode": "ipv6", "target_type": "ip"},
+            2: {"veth_count": 28, "fileop_count": 2, "clientop_count": 3, "ip_mode": "ipv6", "target_type": "ip"},
         },
     },
 
     "10.87.169.112": {
         "active_percent": 8,
         "bands": {
-            0: {"veth_count": 28, "fileop_count": 1, "clientop_count": 2, "ip_mode": "IPv6", "target_type": "hostname"},
-            1: {"veth_count": 28, "fileop_count": 2, "clientop_count": 2, "ip_mode": "IPv6", "target_type": "hostname"},
-            2: {"veth_count": 28, "fileop_count": 2, "clientop_count": 3, "ip_mode": "IPv6", "target_type": "hostname"},
+            0: {"veth_count": 28, "fileop_count": 1, "clientop_count": 2, "ip_mode": "ipv6", "target_type": "hostname"},
+            1: {"veth_count": 28, "fileop_count": 2, "clientop_count": 2, "ip_mode": "ipv6", "target_type": "hostname"},
+            2: {"veth_count": 28, "fileop_count": 2, "clientop_count": 3, "ip_mode": "ipv6", "target_type": "hostname"},
         },
     },
 
     "10.87.169.243": {
         "active_percent": 8,
         "bands": {
-            0: {"veth_count": 28, "fileop_count": 1, "clientop_count": 2, "ip_mode": "IPv6", "target_type": "hostname"},
-            1: {"veth_count": 28, "fileop_count": 2, "clientop_count": 2, "ip_mode": "IPv6", "target_type": "hostname"},
-            2: {"veth_count": 28, "fileop_count": 2, "clientop_count": 3, "ip_mode": "IPv6", "target_type": "hostname"},
+            0: {"veth_count": 28, "fileop_count": 1, "clientop_count": 2, "ip_mode": "ipv6", "target_type": "hostname"},
+            1: {"veth_count": 28, "fileop_count": 2, "clientop_count": 2, "ip_mode": "ipv6", "target_type": "hostname"},
+            2: {"veth_count": 28, "fileop_count": 2, "clientop_count": 3, "ip_mode": "ipv6", "target_type": "hostname"},
         },
     },
 }
@@ -187,31 +181,22 @@ WIFIAGENT_PORT = 8083
 TIMEOUT = 60
 
 # --- Virtual-client selection -------------------------------------------------
-# Per-AP veth/session counts now come from AP_CONFIG (see "bands" above) —
-# no global RADIO_*_CLIENTS constants needed.
+# Granular mode uses AP_CONFIG; mass mode uses DEFAULT_BAND_CFG.
 
 # Default percentage of virtual clients that are active at any time (0-100),
 # used for any AP whose AP_CONFIG entry doesn't set its own "active_percent".
 # Active clients are spread evenly across the client list.
 ACTIVE_PERCENT = 75
 
-# Number of HTTPS GET "browsing" sessions built per active (non-idle) client.
-BROWSING_SESSIONS_PER_CLIENT = 2
-
-# Whether idle clients send a lightweight heartbeat GET during their idle
-# hours (see module docstring above for rationale).
-#   1 -> idle hours get a small HTTP GET heartbeat (build_idle_sessions)
-#   0 -> idle hours are completely silent (no heartbeat, no traffic at all)
-SEND_HEARTBEAT = 1
-
 # Whether each client's active/idle hours differ from one day of the week to
 # the next, on top of the existing hourly rotation:
-#   1 -> each client gets a DIFFERENT active-hour pattern per weekday (e.g.
-#        client-5 active at 1pm/4pm on Monday, but 2am/6am on Tuesday) while
-#        still keeping active_percent% of clients active at any given hour.
-#   0 -> each client repeats the SAME active-hour pattern every day of the
-#        week (classic weekly-recurring schedule — Mon through Sun identical
-#        for a given client); only the hour-of-day rotation applies.
+#   1 ->   each client gets a DIFFERENT active-hour pattern per weekday (e.g.
+#          client-5 active at 1pm/4pm on Monday, but 2am/6am on Tuesday) while
+#          still keeping active_percent% of clients active at any given hour.
+#   0 ->   each client repeats the SAME active-hour pattern every day of the
+#          week (classic weekly-recurring schedule — Mon through Sun identical
+#          for a given client); only the hour-of-day rotation applies.
+#  "off"   disables scheduling and ignores ACTIVE_PERCENT: all clients run continuously.
 SEND_DAYWISE_VARIATION = 1
 
 
@@ -224,45 +209,15 @@ DATA_SIZES   = [25, 50, 75, 100, 125]
 FILE_IVALS   = [300, 450, 600, 900]
 CLIENT_IVALS = [180, 300, 450, 600, 750]
 CONN_IVALS   = [0, 30, 60, 120, 300]
-BROWSE_IVALS = [300, 450, 600, 900]
 
-# Daytime active hours (9 AM - 9 PM). The active_percent split is applied PER HOUR
+# Configured active-hour window (all 24 hours by default). The active_percent split is applied PER HOUR
 # and rotated round-robin across clients AND across days of the week (see
 # _client_hour_schedule below), so at any single hour active_percent% of clients
 # run full traffic while the rest are idle — and which specific clients are
 # idle/active changes every hour AND differs from one weekday to the next, so
 # every client gets a turn at full traffic over the course of the run.
-HOURS_BASE = list(range(0, 24))  # active window = 9AM-9PM; for 24hr run, use list(range(0, 24))
+HOURS_BASE = list(range(0, 24))  # use list(range(9, 21)) for 9AM-9PM
 
-BROWSING_SITES = [
-    "https://fortune.com", "https://azure.microsoft.com/en-in", "https://arista.com",
-    "https://www.nytimes.com/", "https://microsoft.com", "https://slack.com/intl/en-in/",
-    "https://www.teamviewer.com/en-in/", "https://washington.edu",
-    "https://www.goto.com/meeting", "https://indiatimes.com",
-    "https://samsung.com", "https://www.apple.com/in/", "https://wikihow.com",
-    "https://teams.live.com/free", "https://www.zoom.com/",
-    "https://moneycontrol.com", "https://workspace.google.com/products/meet/",
-    "https://www.theguardian.com/international", "https://www.dropbox.com/",
-    "https://cloud.google.com/apis", "https://hollywoodreporter.com",
-    "https://cornell.edu", "https://cnbc.com", "https://oracle.com",
-    "https://facebook.com", "https://paypal.com", "https://github.com",
-    "https://news.google.com", "https://forbes.com", "https://flipkart.com",
-    "https://amazon.com", "https://newsweek.com", "https://usatoday.com",
-    "https://abcnews.go.com", "https://cbsnews.com", "https://zdnet.com",
-    "https://hotstar.com", "https://primevideo.com", "https://cnet.com",
-    "https://whatsapp.com", "https://adobe.com", "https://shopify.com",
-    "https://mit.edu", "https://reddit.com", "https://medium.com",
-    "https://cnn.com", "https://claude.ai/", "https://salesforce.com",
-    "https://servicenow.com", "https://workday.com", "https://hubspot.com",
-    "https://zendesk.com", "https://sap.com", "https://jira.atlassian.com",
-    "https://figma.com", "https://notion.so", "https://asana.com",
-    "https://miro.com", "https://monday.com", "https://box.com",
-    "https://webex.com", "https://okta.com", "https://aws.amazon.com",
-    "https://cloud.google.com", "https://cloudflare.com", "https://datadoghq.com",
-    "https://splunk.com", "https://gitlab.com", "https://stackoverflow.com",
-    "https://docker.com", "https://npmjs.com", "https://chatgpt.com",
-    "https://gemini.google.com", "https://perplexity.ai",
-]
 ###############################################################################################################################################################################################
 ###############################################################################################################################################################################################
 ###############################################################################################################################################################################################
@@ -303,7 +258,9 @@ def _api_post(ap_ip: str, path: str, body: dict) -> tuple[bool, str]:
         data = r.json()
     except ValueError:
         return 200 <= r.status_code < 300, f"HTTP {r.status_code}: {text[:300]!r}"
-    if data.get("status") == "success":
+    if not isinstance(data, dict):
+        return False, f"HTTP {r.status_code}: expected JSON object, got {type(data).__name__}"
+    if 200 <= r.status_code < 300 and data.get("status") == "success":
         return True, "success"
     if 200 <= r.status_code < 300 and "status" not in data:
         return True, f"HTTP {r.status_code} (no status field)"
@@ -340,7 +297,7 @@ def fetch_endpoints(discovery_url: str) -> dict:
         log.error("Discovery response missing 'containers' array")
         sys.exit(1)
 
-    _protos = ["ftp", "sftp", "tftp", "quic", "tcp", "http"]
+    _protos = ["ftp", "sftp", "tftp", "quic", "tcp", "http", "https"]
     pools: dict = {
         ver: {ttype: {p: [] for p in _protos} for ttype in ("hostname", "ip")}
         for ver in ("v4", "v6")
@@ -379,8 +336,10 @@ def fetch_endpoints(discovery_url: str) -> dict:
                         pools[ver][ttype]["quic"].append({"host": host, "port": str(port)})
                     for port in _ports("TCPT"):
                         pools[ver][ttype]["tcp"].append({"host": host, "port": str(port)})
-                    for port in _ports("HTTP"):
-                        pools[ver][ttype]["http"].append({"host": host, "port": str(port)})
+                    for proto in ("http", "https"):
+                        for port in _ports(proto.upper()):
+                            url_host = f"[{host}]" if ":" in host and not host.startswith("[") else host
+                            pools[ver][ttype][proto].append({"base_url": f"{proto}://{url_host}:{port}"})
 
     log.info("Endpoint pool sizes:")
     for ver in ("v4", "v6"):
@@ -434,7 +393,7 @@ def _active_count_per_hour(n_clients: int, active_percent: int) -> int:
 
 def _is_active_this_hour(
     global_idx: int, day_idx: int, hour_idx: int, n_clients: int, active_count: int,
-    schedule_group: int = 0,
+    schedule_group: int = 0, daywise_variation: int | str = SEND_DAYWISE_VARIATION,
 ) -> bool:
     """
     Round-robin rotation: the "active" window of `active_count` client indices
@@ -442,7 +401,7 @@ def _is_active_this_hour(
     clients is active each hour while the concurrently-active COUNT stays fixed
     (this is what keeps the idle/active ratio correct at any point in time).
     `day_idx` additionally phase-shifts the rotation's starting point per day
-    of the week (only when SEND_DAYWISE_VARIATION=1), so the same client's
+    of the week (only when daywise_variation=1), so the same client's
     active hours vary day-to-day instead of repeating identically every day.
     `schedule_group` phase-shifts the rotation's starting point per AP, so two
     APs with different schedule_group values don't produce identical
@@ -453,14 +412,14 @@ def _is_active_this_hour(
         return False
     if active_count >= n_clients:
         return True
-    day_phase = (day_idx * DAY_PHASE_STRIDE) % n_clients if SEND_DAYWISE_VARIATION else 0
+    day_phase = (day_idx * DAY_PHASE_STRIDE) % n_clients if daywise_variation else 0
     ap_phase  = (schedule_group * AP_PHASE_STRIDE) % n_clients
     start = (ap_phase + day_phase + hour_idx * active_count) % n_clients
     return (global_idx - start) % n_clients < active_count
 
 
 def _client_hour_schedule(
-    global_idx: int, n_clients: int, active_percent: int, schedule_group: int = 0,
+    global_idx: int, n_clients: int, active_percent: int, schedule_group: int = 0, daywise_variation: int | str = SEND_DAYWISE_VARIATION,
 ) -> tuple[dict[str, list[int]], dict[str, list[int]]]:
     """
     Returns (active_by_day, idle_by_day) — dict[day_name -> hours (from
@@ -477,7 +436,7 @@ def _client_hour_schedule(
         active_hours: list[int] = []
         idle_hours: list[int] = []
         for hour_idx, hour in enumerate(HOURS_BASE):
-            if _is_active_this_hour(global_idx, day_idx, hour_idx, n_clients, active_count, schedule_group):
+            if _is_active_this_hour(global_idx, day_idx, hour_idx, n_clients, active_count, schedule_group, daywise_variation):
                 active_hours.append(hour)
             else:
                 idle_hours.append(hour)
@@ -486,25 +445,34 @@ def _client_hour_schedule(
     return active_by_day, idle_by_day
 
 
-def _rotation_coverage_ok(n_clients: int, active_percent: int) -> bool:
-    """
-    True if every client is guaranteed at least one active hour (on at least
-    one day) across HOURS_BASE this run. active_percent=0 is an explicit
-    "always idle" config, not a gap.
-    """
-    active_count = _active_count_per_hour(n_clients, active_percent)
-    if active_count <= 0:
-        return active_percent <= 0
-    return active_count * len(HOURS_BASE) >= n_clients
+def _rotation_coverage_ok(
+    n_clients: int, active_percent: int, schedule_group: int = 0,
+    daywise_variation: int | str = SEND_DAYWISE_VARIATION,
+) -> bool:
+    """Check actual weekly coverage; zero percent deliberately leaves everyone idle."""
+    if daywise_variation == "off" or active_percent == 0:
+        return True
+    return all(any(_client_hour_schedule(i, n_clients, active_percent,
+                                        schedule_group, daywise_variation)[0].values())
+               for i in range(n_clients))
 
 
 # --- IP version resolution ----------------------------------------------------
 
+def _normalize_ip_mode(ip_mode: str) -> str:
+    """Validate lowercase configuration; API conversion happens in _resolve_version."""
+    modes = ("ipv4", "ipv6", "dual")
+    if not isinstance(ip_mode, str) or ip_mode not in modes:
+        raise ValueError("ip_mode must be ipv4, ipv6 or dual (lowercase only)")
+    return ip_mode
+
+
 def _resolve_version(band_ip_mode: str) -> str:
-    """Resolve "Dual" to a concrete version; pass IPv4/IPv6 through unchanged."""
-    if band_ip_mode == "Dual":
+    """Convert lowercase input to the canonical API IP version per session."""
+    band_ip_mode = _normalize_ip_mode(band_ip_mode)
+    if band_ip_mode == "dual":
         return random.choice(["IPv4", "IPv6"])
-    return band_ip_mode
+    return {"ipv4": "IPv4", "ipv6": "IPv6"}[band_ip_mode]
 
 
 def _pool_key(version: str) -> str:
@@ -524,32 +492,7 @@ def _rnd_conn()  -> int: return random.choice(CONN_IVALS)
 
 # --- Session builders ---------------------------------------------------------
 
-def build_browsing_sessions(interface: str, schedule: dict) -> list[dict]:
-    """BROWSING_SESSIONS_PER_CLIENT HTTPS GET sessions to random public websites.
-    datasize=1 bypasses zero-validation."""
-    sessions = []
-    for site in random.sample(BROWSING_SITES, BROWSING_SESSIONS_PER_CLIENT):
-        sessions.append({
-            "status":             "enable",
-            "traffictype":        "HTTPS",
-            "host":               site,
-            "operation":          "GET",
-            "interval":           random.choice(BROWSE_IVALS),
-            "datasize":           1,
-            "packetsize":         0,
-            "connectioninterval": 0,
-            "network":            "IPv4",
-            "dscpvalue":          _rnd_dscp(),
-            "interface":          interface,
-            "port":               "",
-            "filename":           "",
-            "username":           "",
-            "password":           "",
-            "useragent":          "",
-            "payload":            "",
-            "traffic_schedule":   schedule,
-        })
-    return sessions
+
 
 
 def _clientop_pool(endpoints: dict, band_cfg: dict) -> tuple[dict, str]:
@@ -558,25 +501,55 @@ def _clientop_pool(endpoints: dict, band_cfg: dict) -> tuple[dict, str]:
     ver_key = _pool_key(version)
     target_type = band_cfg["target_type"]
     pool = endpoints[ver_key][target_type]
-    if not any(pool[p] for p in ("quic", "tcp")):
+    if not any(pool[p] for p in ("http", "https", "quic", "tcp")):
         pool, version = endpoints["v4"][target_type], "IPv4"
     return pool, version
 
 
+def _build_http_session(interface: str, proto: str, ep: dict, version: str, schedule: dict) -> dict:
+    op       = random.choices(["download", "upload"], weights=[0.75, 0.25])[0]
+    http_op  = "POST" if op == "upload" else "GET"
+    url_path = "/wifiagent/upload" if op == "upload" else "/wifiagent/download"
+    fsize    = _rnd_fsize()
+    pkt      = _rnd_pkt()
+    if op == "download":
+        filename = f"wifiagent_download_{fsize}MB_{pkt}PS.txt"
+    else:
+        filename = f"wifiagent_upload_{fsize}MB_{pkt}PS_{random.randint(100000, 999999)}.txt"
+
+    return {
+        "status":             "enable",
+        "traffictype":        proto.upper(),
+        "host":               ep["base_url"] + url_path,
+        "operation":          http_op,
+        "filename":           filename,
+        "interval":           _rnd_cival(),
+        "datasize":           fsize,
+        "packetsize":         pkt,
+        "connectioninterval": _rnd_conn(),
+        "network":            version,
+        "dscpvalue":          _rnd_dscp(),
+        "interface":          interface,
+        "traffic_schedule":   schedule,
+    }
+
 def build_clientop_sessions(
     interface: str, endpoints: dict, band_cfg: dict, schedule: dict,
 ) -> list[dict]:
-    """Build band_cfg["clientop_count"] ClientOp sessions — randomly QUICT or TCPT."""
+    """Build band_cfg["clientop_count"] ClientOp sessions — randomly HTTP, HTTPS, QUICT or TCPT."""
     sessions: list[dict] = []
     for _ in range(band_cfg["clientop_count"]):
         pool, version = _clientop_pool(endpoints, band_cfg)
-        available = [p for p in ("quic", "tcp") if pool[p]]
+        available = [p for p in ("http", "https", "quic", "tcp") if pool[p]]
         if not available:
-            log.warning("No QUICT/TCPT endpoints; skipping one clientop session for %s", interface)
+            log.warning("No HTTP/HTTPS/QUICT/TCPT endpoints; skipping one clientop session for %s", interface)
             continue
 
         proto       = random.choice(available)
         ep          = random.choice(pool[proto])
+        if proto in ("http", "https"):
+            sessions.append(_build_http_session(interface, proto, ep, version, schedule))
+            continue
         traffictype = "QUICT" if proto == "quic" else "TCPT"
 
         sessions.append({
@@ -627,14 +600,13 @@ def build_fileop_sessions(
 
         proto    = random.choice(available)
         ep       = random.choice(pool[proto])
-        filesize = _rnd_fsize()
 
         session: dict = {
             "status":           "enable",
             "traffictype":      proto,
             "host":             ep["host"],
             "operation":        random.choices(["download", "upload"], weights=[0.75, 0.25])[0],
-            "filesize":         min(filesize, 8) if proto == "tftp" else filesize,
+            "filesize":         _rnd_fsize(),
             "packetsize":       _rnd_pkt(),
             "interval":         _rnd_fival(),
             "network":          version,
@@ -655,132 +627,38 @@ def build_fileop_sessions(
 
 # --- Per-AP payload assembly --------------------------------------------------
 
-def build_idle_sessions(interface: str, endpoints: dict, band_cfg: dict, schedule: dict) -> list[dict]:
-    """
-    Lightweight HTTP GET to discovery server for this client's idle hours.
-    Keeps the client visible on the AP without generating real load.
-    Uses /wifiagent/dynamic which returns a small dynamic response.
-    """
-    target_type  = band_cfg["target_type"]
-    band_ip_mode = band_cfg["ip_mode"]
-    version = _resolve_version(band_ip_mode)
-    ver_key = _pool_key(version)
 
-    pool = endpoints[ver_key][target_type]["http"]
-    if not pool:
-        pool = endpoints["v4"][target_type]["http"]
-    if not pool:
-        return []
-
-    ep  = random.choice(pool)
-    url = f"http://{ep['host']}:{ep['port']}/wifiagent/dynamic"
-
-    return [{
-        "status":             "enable",
-        "traffictype":        "HTTP",
-        "host":               url,
-        "operation":          "GET",
-        "interval":           random.choice([600, 900, 1200]),  # long interval — truly idle
-        "datasize":           1,                                # bypass zero-validation
-        "packetsize":         0,
-        "connectioninterval": 0,
-        "network":            version,
-        "dscpvalue":          0,          # BE — idle traffic gets lowest priority
-        "interface":          interface,
-        "port":               "",
-        "filename":           "",
-        "username":           "",
-        "password":           "",
-        "useragent":          "",
-        "payload":            "",
-        "traffic_schedule":   schedule,   # scoped to this client's idle hours only
-    }]
 
 
 def build_ap_payloads(
     clients: list[dict], endpoints: dict, ap_bands: dict, active_percent: int = ACTIVE_PERCENT,
-    schedule_group: int = 0,
+    schedule_group: int = 0, daywise_variation: int | str = SEND_DAYWISE_VARIATION,
 ) -> tuple[dict | None, dict | None, dict]:
-    """
-    Rotating per-hour active/idle schedule (single run, hour-by-hour over HOURS_BASE):
-      - At any given hour, (100 - active_percent)% of clients are idle (lightweight HTTP
-        heartbeat) and the rest run full traffic (BROWSING_SESSIONS_PER_CLIENT
-        HTTPS GETs + band_cfg["clientop_count"] clientop + band_cfg["fileop_count"]
-        fileop sessions).
-      - WHICH clients are idle/active rotates every hour (round-robin via
-        _client_hour_schedule), so every client gets a turn at full traffic over
-        the course of the run while the instantaneous idle/active ratio holds.
-    ap_bands: {radio_int: {"veth_count", "fileop_count", "clientop_count", "ip_mode", "target_type"}}
-    Returns (fileop_payload, client_payload, stats) where
-      stats = {
-          "active_count_per_hour": int, "uncovered": int, "total": int,
-          "fileop_by_radio":    {radio: session_count},
-          "browsing_by_radio":  {radio: session_count},
-          "clientop_by_radio":  {radio: session_count},
-          "heartbeat_by_radio": {radio: session_count},
-          "active_by_radio":    {radio: active_client_count},
-          "heartbeat_clients_by_radio": {radio: heartbeat_client_count},
-      }
-      "uncovered" = clients that got zero active hours this run (see _rotation_coverage_ok).
-    """
-    all_fileop: list[dict] = []
-    all_client: list[dict] = []
-    n_clients  = len(clients)
-    uncovered  = 0
-    fileop_by_radio:            dict[int, int] = {}
-    browsing_by_radio:          dict[int, int] = {}
-    clientop_by_radio:          dict[int, int] = {}
-    heartbeat_by_radio:         dict[int, int] = {}
-    active_by_radio:            dict[int, int] = {}
-    heartbeat_clients_by_radio: dict[int, int] = {}
-
+    """Build active-hour sessions, or unscheduled sessions for all clients with "off"."""
+    scheduling_off = daywise_variation == "off"
+    all_fileop, all_client = [], []
+    stats = {"active_count_per_hour": len(clients) if scheduling_off else _active_count_per_hour(len(clients), active_percent),
+             "uncovered": 0, "total": len(clients), "fileop_by_radio": {},
+             "clientop_by_radio": {}, "active_by_radio": {}}
     for client in clients:
-        iface      = client["interface"]
-        radio      = client["radio"]
-        global_idx = client["global_idx"]
-        band_cfg   = client["band_cfg"]
-
-        active_by_day, idle_by_day = _client_hour_schedule(global_idx, n_clients, active_percent, schedule_group)
-        has_active = any(active_by_day.values())
-        has_idle   = any(idle_by_day.values())
-
-        if has_active:
-            active_schedule = {"traffic_default": False, "weekdays_schedule": _get_schedule(active_by_day)}
-            browsing = build_browsing_sessions(iface, active_schedule)
-            clientop = build_clientop_sessions(iface, endpoints, band_cfg, active_schedule)
-            fileop   = build_fileop_sessions(iface, endpoints, band_cfg, active_schedule)
-            all_client.extend(browsing)
-            all_client.extend(clientop)
-            all_fileop.extend(fileop)
-            active_by_radio[radio]   = active_by_radio.get(radio, 0) + 1
-            browsing_by_radio[radio] = browsing_by_radio.get(radio, 0) + len(browsing)
-            clientop_by_radio[radio] = clientop_by_radio.get(radio, 0) + len(clientop)
-            fileop_by_radio[radio]   = fileop_by_radio.get(radio, 0) + len(fileop)
-        else:
-            uncovered += 1
-
-        if has_idle and SEND_HEARTBEAT:
-            idle_schedule = {"traffic_default": False, "weekdays_schedule": _get_schedule(idle_by_day)}
-            heartbeat = build_idle_sessions(iface, endpoints, band_cfg, idle_schedule)
-            all_client.extend(heartbeat)
-            if heartbeat:
-                heartbeat_by_radio[radio]         = heartbeat_by_radio.get(radio, 0) + len(heartbeat)
-                heartbeat_clients_by_radio[radio] = heartbeat_clients_by_radio.get(radio, 0) + 1
-
-    fileop_payload = {"status": "enable", "fileoperations": all_fileop} if all_fileop else None
-    client_payload = {"status": "enable", "clientoperation": all_client} if all_client else None
-    stats = {
-        "active_count_per_hour":       _active_count_per_hour(n_clients, active_percent),
-        "uncovered":                   uncovered,
-        "total":                       n_clients,
-        "fileop_by_radio":             fileop_by_radio,
-        "browsing_by_radio":           browsing_by_radio,
-        "clientop_by_radio":           clientop_by_radio,
-        "heartbeat_by_radio":          heartbeat_by_radio,
-        "active_by_radio":             active_by_radio,
-        "heartbeat_clients_by_radio":  heartbeat_clients_by_radio,
-    }
-    return fileop_payload, client_payload, stats
+        schedule = {}  # Original traffic scripts use an empty dict for continuous traffic.
+        if not scheduling_off:
+            active, _ = _client_hour_schedule(client["global_idx"], len(clients), active_percent,
+                                              schedule_group, daywise_variation)
+            if not any(active.values()):
+                stats["uncovered"] += 1
+                continue
+            schedule = {"traffic_default": False, "weekdays_schedule": _get_schedule(active)}
+        iface, radio, cfg = client["interface"], client["radio"], client["band_cfg"]
+        fileop = build_fileop_sessions(iface, endpoints, cfg, schedule)
+        clientop = build_clientop_sessions(iface, endpoints, cfg, schedule)
+        all_fileop.extend(fileop)
+        all_client.extend(clientop)
+        for key, count in (("active_by_radio", 1), ("fileop_by_radio", len(fileop)),
+                           ("clientop_by_radio", len(clientop))):
+            stats[key][radio] = stats[key].get(radio, 0) + count
+    return ({"status": "enable", "fileoperations": all_fileop} if all_fileop else None,
+            {"status": "enable", "clientoperation": all_client} if all_client else None, stats)
 
 
 def _fileop_breakdown_str(stats: dict, ap_bands: dict) -> str:
@@ -797,62 +675,44 @@ def _fileop_breakdown_str(stats: dict, ap_bands: dict) -> str:
 
 
 def _client_breakdown_str(stats: dict, ap_bands: dict) -> str:
-    """Render per-radio 'label=browsing(active×2)+clientop(active×N)+heartbeat(idle×1)=count'
-    breakdown, same style as qwrap-traffic-config-dynamic-input.py's _breakdown_str,
-    extended to cover the three session kinds that make up client sessions here."""
-    radios = sorted(set(stats["browsing_by_radio"]) | set(stats["clientop_by_radio"]) | set(stats["heartbeat_by_radio"]))
-    parts = []
-    for radio in radios:
-        active       = stats["active_by_radio"].get(radio, 0)
-        heartbeat_n  = stats["heartbeat_clients_by_radio"].get(radio, 0)
-        clientop_cnt = ap_bands[radio]["clientop_count"]
-        radio_total  = (stats["browsing_by_radio"].get(radio, 0)
-                        + stats["clientop_by_radio"].get(radio, 0)
-                        + stats["heartbeat_by_radio"].get(radio, 0))
-        parts.append(
-            f"{_RADIO_LABEL.get(radio, radio)}=browsing({active}x{BROWSING_SESSIONS_PER_CLIENT})"
-            f"+clientop({active}x{clientop_cnt})+heartbeat({heartbeat_n}x1)={radio_total}"
-        )
-    total = (sum(stats["browsing_by_radio"].values())
-             + sum(stats["clientop_by_radio"].values())
-             + sum(stats["heartbeat_by_radio"].values()))
-    return ", ".join(parts) + f"  (total={total})" if parts else "(total=0)"
+    parts = [f"{_RADIO_LABEL.get(r, r)}={stats['active_by_radio'].get(r, 0)}x"
+             f"{ap_bands[r]['clientop_count']}={count}"
+             for r, count in sorted(stats["clientop_by_radio"].items())]
+    return ", ".join(parts) + f"  (total={sum(stats['clientop_by_radio'].values())})"
 
 
 def configure_ap(ap_ip: str, clients: list[dict], endpoints: dict, ap_cfg: dict) -> dict:
     result         = {"ap": ap_ip}
     ap_bands       = ap_cfg["bands"]
+    daywise_variation = ap_cfg["daywise_variation"]
     active_percent  = ap_cfg.get("active_percent", ACTIVE_PERCENT)
     schedule_group = ap_cfg.get("schedule_group", _default_schedule_group(ap_ip))
 
     fileop_payload, client_payload, stats = build_ap_payloads(
-        clients, endpoints, ap_bands, active_percent, schedule_group)
+        clients, endpoints, ap_bands, active_percent, schedule_group, daywise_variation)
 
     band_summary = {
         _RADIO_LABEL[r]: f"{b['veth_count']}v/{b['fileop_count']}f/{b['clientop_count']}c/{b['ip_mode']}/{b['target_type']}"
         for r, b in ap_bands.items()
     }
-    rotation_desc = "rotating hourly only (same hours every day)" if not SEND_DAYWISE_VARIATION \
-        else "rotating hourly + varying by day-of-week"
-    log.info("[%s] %d clients — ~%d active/hour (%s, active_percent=%d%%) bands=%s",
-             ap_ip, stats["total"], stats["active_count_per_hour"], rotation_desc, active_percent, band_summary)
+    if daywise_variation == "off":
+        log.info("[%s] %d clients — continuous traffic, scheduling off; active_percent ignored; bands=%s",
+                 ap_ip, stats["total"], band_summary)
+    else:
+        rotation_desc = "rotating hourly only (same hours every day)" if not daywise_variation else "rotating hourly + varying by day-of-week"
+        log.info("[%s] %d clients — ~%d active/hour (%s, active_percent=%g%%) bands=%s",
+                 ap_ip, stats["total"], stats["active_count_per_hour"], rotation_desc, active_percent, band_summary)
 
-    if stats["uncovered"]:
+    if stats["uncovered"] and active_percent > 0:
         log.warning(
-            "[%s] %d/%d client(s) got ZERO active hours this run — active_percent=%d%% only allows "
+            "[%s] %d/%d client(s) got ZERO active hours this run — active_percent=%g%% only allows "
             "%d active slot(s)/hour x %d hours, too few to rotate through all clients; "
-            "lower active_percent or reduce veth_count for full coverage.",
+            "increase active_percent or expand HOURS_BASE for full weekly coverage.",
             ap_ip, stats["uncovered"], stats["total"], active_percent,
             stats["active_count_per_hour"], len(HOURS_BASE),
         )
 
-    log.info("[%s] BROWSING_SESSIONS_PER_CLIENT = %d  # fixed, applies to every active client",
-             ap_ip, BROWSING_SESSIONS_PER_CLIENT)
-    log.info("[%s] SEND_HEARTBEAT = %d  # %s", ap_ip, SEND_HEARTBEAT,
-              "idle-hour heartbeat GET enabled" if SEND_HEARTBEAT else "idle hours fully silent")
-    log.info("[%s] SEND_DAYWISE_VARIATION = %d  # %s", ap_ip, SEND_DAYWISE_VARIATION,
-              "active hours differ per day-of-week" if SEND_DAYWISE_VARIATION
-              else "same active hours repeat every day (weekly recurring)")
+    log.info("[%s] daywise_variation = %s", ap_ip, daywise_variation)
     log.info("[%s] schedule_group = %d  # %s", ap_ip, schedule_group,
               "explicitly set in AP_CONFIG" if "schedule_group" in ap_cfg
               else "auto-derived from AP IP (no schedule_group set)")
@@ -862,7 +722,7 @@ def configure_ap(ap_ip: str, clients: list[dict], endpoints: dict, ap_cfg: dict)
         n = len(fileop_payload["fileoperations"])
         result["fileop"] = f"ok ({n} sessions)" if ok else f"FAIL: {msg}"
     else:
-        result["fileop"] = "skipped – no fileop endpoints"
+        result["fileop"] = "skipped – no generated sessions (existing config unchanged)"
     log.info("[%s] fileop  -> %s  [%s]", ap_ip, result["fileop"],
               _fileop_breakdown_str(stats, ap_bands))
 
@@ -871,10 +731,11 @@ def configure_ap(ap_ip: str, clients: list[dict], endpoints: dict, ap_cfg: dict)
         n = len(client_payload["clientoperation"])
         result["client"] = f"ok ({n} sessions)" if ok else f"FAIL: {msg}"
     else:
-        result["client"] = "skipped – no clientop endpoints"
+        result["client"] = "skipped – no generated sessions (existing config unchanged)"
     log.info("[%s] client  -> %s  [%s]", ap_ip, result["client"],
               _client_breakdown_str(stats, ap_bands))
 
+    result["success"] = not any(str(result[key]).startswith("FAIL:") for key in ("fileop", "client"))
     return result
 
 
@@ -914,20 +775,22 @@ def build_clients(ap_bands: dict[int, dict]) -> list[dict]:
 
 # --- CLI ----------------------------------------------------------------------
 
-_EXAMPLES = '''\
-examples:
-  python3 qwrap-traffic-75-25.py
-  python3 qwrap-traffic-75-25.py --ap 10.86.205.240
-  python3 qwrap-traffic-75-25.py --ap 10.86.205.240,10.86.205.157
-  python3 qwrap-traffic-75-25.py --dry-run --out payloads.json
-  python3 qwrap-traffic-75-25.py --debug
+_EXAMPLES = """examples:
+  python3 qwrap-traffic-75-25.py --ap 10.87.169.175
+  python3 qwrap-traffic-75-25.py --default
+  python3 qwrap-traffic-75-25.py --default --ap 10.86.205.122,10.86.204.204
+  python3 qwrap-traffic-75-25.py --default --dry-run --out payloads.json
 
-Per active client: BROWSING_SESSIONS_PER_CLIENT HTTPS GETs + fileop_count/clientop_count
-sessions, scheduled 9AM-9PM. (100 - active_percent)% of clients are fully idle — set per-AP via
-AP_CONFIG[ip]["active_percent"], falling back to the global ACTIVE_PERCENT constant.
-veth_count, fileop_count, clientop_count, ip_mode and target_type are all set
-per-AP, per-radio in the AP_CONFIG dict at the top of this file.
-'''
+Without --default: AP_CONFIG controls bands and per-AP active_percent;
+ACTIVE_PERCENT and SEND_DAYWISE_VARIATION are granular-mode globals.
+With --default: AP_IPS and DEFAULT_BAND_CFG control mass configuration.
+ip_mode accepts only lowercase ipv4, ipv6 or dual in both modes.
+Daywise variation (both modes): 0 = hourly rotation repeating daily;
+1 = hourly rotation varying by weekday; "off" = no schedule, all clients
+run continuously and active_percent is ignored.
+Zero generated sessions skip that config request; existing AP traffic is not stopped.
+--ap replaces the target list; mass mode accepts APs absent from inventories.
+"""
 
 
 class _HelpFormatter(argparse.RawDescriptionHelpFormatter):
@@ -943,8 +806,9 @@ def _parse_args() -> argparse.Namespace:
         epilog=_EXAMPLES,
         formatter_class=_HelpFormatter,
     )
+    p.add_argument("--default", action="store_true", help="Use DEFAULT_BAND_CFG with AP_IPS or --ap")
     p.add_argument("--ap", metavar="HOST[,HOST...]", default=None,
-                   help="Comma-separated list of AP host/IPs to target instead of all APs in AP_CONFIG")
+                   help="Comma-separated list of AP host/IPs to target instead of the selected mode inventory")
     p.add_argument("--dry-run", action="store_true",
                    help="Build payloads and write to --out without POSTing")
     p.add_argument("--out", default="traffic_payloads_claude.json", metavar="FILE")
@@ -953,17 +817,25 @@ def _parse_args() -> argparse.Namespace:
 
 
 def resolveApList(args: argparse.Namespace) -> dict:
-    '''Turn --ap into a filtered AP_CONFIG dict, hard-exiting on unknown host(s).'''
-    if not args.ap:
-        return AP_CONFIG
-    requested_hosts = [h.strip() for h in args.ap.split(",") if h.strip()]
-    missing_hosts = sorted(set(requested_hosts) - set(AP_CONFIG))
-    if missing_hosts:
-        log.error("Host(s) not found in AP_CONFIG: %s", missing_hosts)
-        sys.exit(1)
-    ap_config = {ip: AP_CONFIG[ip] for ip in requested_hosts}
-    log.info("Targeting %d AP(s): %s", len(ap_config), sorted(ap_config))
-    return ap_config
+    """Resolve isolated per-AP configurations for the selected mode."""
+    requested = list(dict.fromkeys(h.strip() for h in args.ap.split(",") if h.strip())) if args.ap is not None else None
+    if requested == []:
+        raise ValueError("--ap must contain at least one host/IP")
+    if args.default:
+        cfg = DEFAULT_BAND_CFG
+        bands = {r: {"veth_count": cfg[key], **{k: cfg[k] for k in
+                 ("fileop_count", "clientop_count", "ip_mode", "target_type")}}
+                 for r, key in enumerate(("RADIO_2_4G_CLIENTS", "RADIO_5G_CLIENTS", "RADIO_6G_CLIENTS"))}
+        return {ip: {"bands": {r: dict(b) for r, b in bands.items()},
+                     "active_percent": cfg["active_percent"],
+                     "daywise_variation": cfg["daywise_variation"]}
+                for ip in (requested if requested is not None else AP_IPS)}
+    missing = sorted(set(requested or []) - set(AP_CONFIG))
+    if missing:
+        raise ValueError(f"Host(s) not found in AP_CONFIG: {missing}")
+    return {ip: {**AP_CONFIG[ip], "bands": {r: dict(b) for r, b in AP_CONFIG[ip]["bands"].items()},
+                 "daywise_variation": SEND_DAYWISE_VARIATION}
+            for ip in (requested if requested is not None else AP_CONFIG)}
 
 
 def runConcurrently(func, apList: list[str], actionName: str) -> dict:
@@ -978,7 +850,11 @@ def runConcurrently(func, apList: list[str], actionName: str) -> dict:
             host = futureToHost[future]
             try:
                 results[host] = future.result()
-                log.info(f'{host}: {actionName} succeeded')
+                if isinstance(results[host], dict) and results[host].get("success") is False:
+                    log.error('%s: %s FAILED: %s', host, actionName, results[host])
+                    errors.append(host)
+                else:
+                    log.info(f'{host}: {actionName} succeeded')
             except Exception as e:
                 log.error(f'{host}: {actionName} FAILED: {e}')
                 errors.append(host)
@@ -999,7 +875,31 @@ def main() -> None:
     print('-' * 40)
     print('Resolve target AP(s)')
     print('-' * 40)
-    ap_config = resolveApList(args)
+    try:
+        ap_config = resolveApList(args)
+        for cfg in ap_config.values():
+            if cfg["daywise_variation"] not in (0, 1, "off"):
+                raise ValueError('daywise_variation must be 0, 1 or "off"')
+            percent = cfg.get("active_percent", ACTIVE_PERCENT)
+            if cfg["daywise_variation"] != "off" and (not isinstance(percent, (int, float)) or not 0 <= percent <= 100):
+                raise ValueError("active_percent must be between 0 and 100")
+            if cfg["daywise_variation"] != "off":
+                if "schedule_group" in cfg and type(cfg["schedule_group"]) is not int:
+                    raise ValueError("schedule_group must be an integer")
+                if not HOURS_BASE or any(type(h) is not int or not 0 <= h <= 23 for h in HOURS_BASE) or len(set(HOURS_BASE)) != len(HOURS_BASE):
+                    raise ValueError("HOURS_BASE must contain unique integer hours between 0 and 23")
+            for radio, band in cfg["bands"].items():
+                if type(radio) is not int or radio not in (0, 1, 2):
+                    raise ValueError("radio must be 0, 1 or 2")
+                for key in ("veth_count", "fileop_count", "clientop_count"):
+                    if not isinstance(band[key], int) or band[key] < 0:
+                        raise ValueError(f"{key} must be a nonnegative integer")
+                band["ip_mode"] = _normalize_ip_mode(band["ip_mode"])
+                if band["target_type"] not in ("hostname", "ip"):
+                    raise ValueError("target_type must be hostname or ip")
+    except ValueError as exc:
+        log.error("Invalid configuration: %s", exc)
+        sys.exit(1)
 
     print('\n' + '-' * 40)
     print('Build client payloads')
@@ -1008,7 +908,8 @@ def main() -> None:
     for ip, cfg in ap_config.items():
         bands        = {r: _clamp_band_cfg(r, b) for r, b in cfg["bands"].items()}
         active_percent = cfg.get("active_percent", ACTIVE_PERCENT)
-        ap_config_entry = {"bands": bands, "active_percent": active_percent}
+        daywise_variation = cfg["daywise_variation"]
+        ap_config_entry = {"bands": bands, "active_percent": active_percent, "daywise_variation": daywise_variation}
         if "schedule_group" in cfg:
             ap_config_entry["schedule_group"] = cfg["schedule_group"]
         ap_config[ip] = ap_config_entry
@@ -1020,21 +921,25 @@ def main() -> None:
         ap_clients[ip] = clients
 
         total        = len(clients)
-        active_count = _active_count_per_hour(total, active_percent)
+        active_count = total if daywise_variation == "off" else _active_count_per_hour(total, active_percent)
         summary      = ", ".join(
             f"{_RADIO_LABEL.get(r, r)}={b['veth_count']}v/{b['fileop_count']}f/{b['clientop_count']}c/{b['ip_mode']}/{b['target_type']}"
             for r, b in sorted(bands.items())
         )
-        schedule_desc = ("same active hours repeat every day (weekly recurring)" if not SEND_DAYWISE_VARIATION
+        schedule_desc = ("same active hours repeat every day (weekly recurring)" if not daywise_variation
                           else "active hours differ per day-of-week")
-        log.info("[%s] %d total clients — ~%d active/hour (active_percent=%d%%, rotating hourly "
-                 "over %d-hour window; %s; schedule_group=%d)  bands=[%s]",
-                 ip, total, active_count, active_percent, len(HOURS_BASE), schedule_desc, schedule_group, summary)
-        if not _rotation_coverage_ok(total, active_percent):
+        if daywise_variation == "off":
+            log.info("[%s] %d total clients — continuous traffic, scheduling off; active_percent ignored; bands=[%s]",
+                     ip, total, summary)
+        else:
+            log.info("[%s] %d total clients — ~%d active/hour (active_percent=%g%%, rotating hourly "
+                     "over %d-hour window; %s; schedule_group=%d)  bands=[%s]",
+                     ip, total, active_count, active_percent, len(HOURS_BASE), schedule_desc, schedule_group, summary)
+        if not _rotation_coverage_ok(total, active_percent, schedule_group, daywise_variation):
             log.warning(
-                "[%s] active_percent=%d%% with %d clients only allows %d active slot(s)/hour x %d hours "
-                "= %d total active-slots this run — some client(s) will get ZERO active hours. "
-                "Lower active_percent or reduce veth_count for full rotation coverage.",
+                "[%s] active_percent=%g%% with %d clients only allows %d active slot(s)/hour x %d hours "
+                "= %d active-slots per day — some client(s) will get ZERO active hours across the week. "
+                "Increase active_percent or expand HOURS_BASE for full weekly coverage.",
                 ip, active_percent, total, active_count, len(HOURS_BASE), active_count * len(HOURS_BASE),
             )
 
@@ -1063,7 +968,7 @@ def main() -> None:
             ap_cfg = ap_config[ip]
             ap_schedule_group = ap_cfg.get("schedule_group", _default_schedule_group(ip))
             fileop_payload, client_payload, stats = build_ap_payloads(
-                ap_clients[ip], ap_endpoints[ip], ap_cfg["bands"], ap_cfg["active_percent"], ap_schedule_group)
+                ap_clients[ip], ap_endpoints[ip], ap_cfg["bands"], ap_cfg["active_percent"], ap_schedule_group, ap_cfg["daywise_variation"])
             bundle[ip] = {
                 "ap_config":             ap_cfg,
                 "fileop_url":            f"http://{ip}:{WIFIAGENT_PORT}/device/traffic/fileop/config",
@@ -1080,8 +985,8 @@ def main() -> None:
                      bundle[ip]["fileop_session_count"], bundle[ip]["client_session_count"])
             log.info("  [%s] fileop breakdown [%s]", ip, _fileop_breakdown_str(stats, ap_cfg["bands"]))
             log.info("  [%s] client breakdown [%s]", ip, _client_breakdown_str(stats, ap_cfg["bands"]))
-            if bundle[ip]["uncovered_clients"]:
-                log.warning("[%s] %d client(s) got ZERO active hours this run (active_percent=%d%% too low "
+            if bundle[ip]["uncovered_clients"] and ap_cfg["active_percent"] > 0:
+                log.warning("[%s] %d client(s) got ZERO active hours this run (active_percent=%g%% too low "
                             "for %d clients x %d hours)", ip, bundle[ip]["uncovered_clients"],
                             ap_cfg["active_percent"], len(ap_clients[ip]), len(HOURS_BASE))
         with open(args.out, "w") as fh:

@@ -440,8 +440,6 @@ using System.Runtime.InteropServices;
 public static class LabPowerSettings {
  [DllImport("powrprof.dll")] public static extern uint PowerReadACValueIndex(IntPtr root, ref Guid scheme, ref Guid subgroup, ref Guid setting, out uint value);
  [DllImport("powrprof.dll")] public static extern uint PowerReadDCValueIndex(IntPtr root, ref Guid scheme, ref Guid subgroup, ref Guid setting, out uint value);
- [DllImport("powrprof.dll")] public static extern uint PowerSetActiveOverlayScheme(Guid scheme);
- [DllImport("powrprof.dll")] public static extern uint PowerGetEffectiveOverlayScheme(out Guid scheme);
 }
 '@
  $active=& powercfg.exe /getactivescheme
@@ -479,16 +477,46 @@ public static class LabPowerSettings {
  Write-Output '  [OK] Closing the lid (plugged in) → Do nothing'
  Write-Output '  [OK] Closing the lid (on battery) → Do nothing'
  try {
+  # Windows 11 APIs use GUID pointers (ref/out), including on ARM64.
+  # Set each configured source separately; the effective mode may be overridden
+  # by Windows policy or other system signals.
+  Add-Type -TypeDefinition @'
+using System;
+using System.Runtime.InteropServices;
+public static class LabConfiguredPowerModes {
+ [DllImport("powrprof.dll", ExactSpelling=true)] public static extern uint PowerGetUserConfiguredACPowerMode(out Guid mode);
+ [DllImport("powrprof.dll", ExactSpelling=true)] public static extern uint PowerGetUserConfiguredDCPowerMode(out Guid mode);
+ [DllImport("powrprof.dll", ExactSpelling=true)] public static extern uint PowerSetUserConfiguredACPowerMode(ref Guid mode);
+ [DllImport("powrprof.dll", ExactSpelling=true)] public static extern uint PowerSetUserConfiguredDCPowerMode(ref Guid mode);
+}
+'@
   $efficiency=[Guid]'961cc777-2547-4f9d-8174-7d86181b8a7a'
-  $current=[Guid]::Empty
-  if([LabPowerSettings]::PowerGetEffectiveOverlayScheme([ref]$current) -ne 0) { throw 'Cannot read effective power mode.' }
-  if($current -ne $efficiency) {
-   $code=[LabPowerSettings]::PowerSetActiveOverlayScheme($efficiency)
-   if($code -ne 0) { throw "Best power efficiency mode is unsupported ($code)." }
-   Write-Output '  [UPDATED] Power mode: Best power efficiency.'
-  } else { Write-Output '  [OK] Power mode already Best power efficiency.' }
-  if([LabPowerSettings]::PowerGetEffectiveOverlayScheme([ref]$current) -ne 0 -or $current -ne $efficiency) { throw 'Effective power mode does not match Best power efficiency.' }
- } catch { $pending=$true; Write-Output ('  [PENDING] '+$_.Exception.Message) }
+  foreach($source in @('ac','dc')) {
+   try {
+    $label=if($source -eq 'ac') { 'plugged in' } else { 'on battery' }
+    $current=[Guid]::Empty
+    if($source -eq 'ac') { $code=[LabConfiguredPowerModes]::PowerGetUserConfiguredACPowerMode([ref]$current) }
+    else { $code=[LabConfiguredPowerModes]::PowerGetUserConfiguredDCPowerMode([ref]$current) }
+    if($code -ne 0) { throw "Cannot read $label power mode (Windows error $code)." }
+    if($current -ne $efficiency) {
+     if($source -eq 'ac') { $code=[LabConfiguredPowerModes]::PowerSetUserConfiguredACPowerMode([ref]$efficiency) }
+     else { $code=[LabConfiguredPowerModes]::PowerSetUserConfiguredDCPowerMode([ref]$efficiency) }
+     if($code -ne 0) { throw "Cannot set $label power mode (Windows error $code)." }
+     Write-Output "  [UPDATED] Power mode ($label): Best power efficiency."
+    }
+    if($source -eq 'ac') { $code=[LabConfiguredPowerModes]::PowerGetUserConfiguredACPowerMode([ref]$current) }
+    else { $code=[LabConfiguredPowerModes]::PowerGetUserConfiguredDCPowerMode([ref]$current) }
+    if($code -ne 0 -or $current -ne $efficiency) { throw "Power mode readback failed ($label)." }
+    Write-Output "  [OK] Configured power mode ($label): Best power efficiency (verified)."
+   } catch {
+    $pending=$true
+    Write-Output ('  [PENDING] Power mode ('+$source+'): '+$_.Exception.Message+' Select Best power efficiency in Settings > System > Power & battery > Power mode if needed.')
+   }
+  }
+ } catch {
+  $pending=$true
+  Write-Output ('  [PENDING] '+$_.Exception.Message+' Select Best power efficiency for plugged in and battery in Settings > System > Power & battery > Power mode.')
+ }
  Write-Output '  [OK] Verified: display 3 minutes; sleep/hibernate Never; wake password disabled on AC and battery.'
  Write-Output '  [OK] Require sign-in after absence set to Never for the SSH user.'
  Write-Output '  [INFO] New inactivity settings may require a planned sign-out/sign-in or restart to take effect; none performed.'

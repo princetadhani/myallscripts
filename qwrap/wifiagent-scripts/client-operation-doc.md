@@ -28,12 +28,31 @@
 The Client Traffic API enables automated client-side HTTP, HTTPS, QUIC, and TCP traffic generation for network testing.
 
 **Supported Protocols:**
+
 - **HTTP** - Unencrypted HTTP traffic (GET, POST, PUT)
 - **HTTPS** - Encrypted HTTPS traffic (GET, POST, PUT)
 - **QUICT** - QUIC protocol traffic (upload/download)
 - **TCPT** - TCP protocol traffic (upload/download)
 
+### Client Traffic
+
+| Parameter                | Supported Values                                                                               |
+| :----------------------- | :--------------------------------------------------------------------------------------------- |
+| `traffictype`            | `HTTP`, `HTTPS`, `QUICT`, `TCPT`                                                               |
+| `operation` (HTTP/HTTPS) | `GET`, `POST`, `PUT`                                                                           |
+| `operation` (QUICT/TCPT) | `upload`, `download`                                                                           |
+| `network`                | `IPv4`, `IPv6`                                                                                 |
+| `port`                   | Required for `QUICT` and `TCPT`; numeric string such as `"4433"`. HTTP/HTTPS use the URL port. |
+| `datasize`               | 0–5000 MB                                                                                      |
+| `dscpvalue`              | 0–63                                                                                           |
+| `interval`               | > 60 seconds (minimum integer value: 61)                                                       |
+
+Traffic types and operations are case-sensitive. HTTP/HTTPS require a full URL with the matching scheme; QUICT/TCPT require a plain IP address or hostname and a separate `port`.
+
+HTTP/HTTPS `GET` receives data; `POST` and `PUT` send data. For `POST`/`PUT`, the agent generates a request body of `datasize` MB with `Content-Type: application/octet-stream`; when supplied, `payload` provides the data pattern. The target server must support the selected method.
+
 **Key Features:**
+
 - Configurable data transfer sizes (up to 5000 MB)
 - DSCP QoS marking support
 - IPv4 and IPv6 support
@@ -47,26 +66,31 @@ The Client Traffic API enables automated client-side HTTP, HTTPS, QUIC, and TCP 
 ## API Endpoints
 
 ### 1. Configure Client Operations
+
 **POST** `/device/traffic/client/config`
 
 Create or update client traffic configuration.
 
 ### 2. Get Configuration
+
 **GET** `/device/traffic/client/profile/get`
 
 Retrieve current client operation configuration.
 
 ### 3. Restart Client Operations
+
 **POST** `/device/traffic/client/restart`
 
 Restart all client traffic sessions.
 
 ### 4. Stop Client Operations
+
 **GET** `/device/traffic/client/stop`
 
 Stop all active client traffic sessions.
 
 ### 5. Delete Configuration
+
 **DELETE** `/device/traffic/client/delete`
 
 Delete all client traffic configurations.
@@ -109,40 +133,42 @@ Delete all client traffic configurations.
 
 ### Root Level Fields
 
-| Field | Type | Required | Valid Values | Description |
-|-------|------|----------|--------------|-------------|
-| `status` | string | ✅ **YES** | `enable`, `disable` | Global enable/disable |
-| `clientoperation` | array | ✅ **YES** | Array of client operation objects | List of client traffic sessions |
+| Field             | Type   | Required   | Valid Values                      | Description                     |
+| ----------------- | ------ | ---------- | --------------------------------- | ------------------------------- |
+| `status`          | string | ✅ **YES** | `enable`, `disable`               | Global enable/disable           |
+| `clientoperation` | array  | ✅ **YES** | Array of client operation objects | List of client traffic sessions |
 
 **Validation:**
+
 - ❌ **Missing/Invalid `status`**: "traffic status field is missing or status value is not from enable or disable"
 
 ---
 
 ### Client Operation Object Fields
 
-| Field | Type | Required | Valid Values | Constraints | Default |
-|-------|------|----------|--------------|-------------|---------|
-| `status` | string | ✅ **YES** | `enable`, `disable` | Session control | - |
-| `traffictype` | string | ✅ **YES** | `HTTP`, `HTTPS`, `QUICT`, `TCPT` | Protocol type | - |
-| `host` | string | ✅ **YES** | See host rules | Format depends on traffic type | - |
-| `operation` | string | ✅ **YES** | See operation rules | Depends on traffic type | - |
-| `interval` | integer | ✅ **YES** | > 60 (seconds) | Time between operations | - |
-| `datasize` | integer | ❌ No | 0 - 5000 (MB) | Data transfer size | `0` |
-| `network` | string | ❌ No | `IPv4`, `IPv6` | IP version | Auto-detected |
-| `dscpvalue` | integer | ❌ No | 0 - 63 | QoS marking | `0` |
-| `port` | string | ⚠️ **COND** | `"1"` - `"65535"` | **Required for QUICT/TCPT** | - |
-| `interface` | string | ❌ No | Interface name | Network interface | System default |
-| `connectioninterval` | integer | ❌ No | Positive integer | Keep connection open (sec) | `0` |
-| `filename` | string | ❌ No | Any string | Specific filename | Auto-generated |
-| `packetsize` | integer | ❌ No | Positive integer | Packet size (bytes) | `0` |
-| `username` | string | ❌ No | Any string | Authentication username | - |
-| `password` | string | ❌ No | Any string | Authentication password | - |
-| `useragent` | string | ❌ No | Max 256 chars | HTTP User-Agent header | - |
-| `payload` | string | ❌ No | Any string | Custom payload | - |
-| `traffic_schedule` | object | ❌ No | Schedule object | When to run | 24/7 if empty |
+| Field                | Type    | Required    | Valid Values                     | Constraints                    | Default        |
+| -------------------- | ------- | ----------- | -------------------------------- | ------------------------------ | -------------- |
+| `status`             | string  | ✅ **YES**  | `enable`, `disable`              | Session control                | -              |
+| `traffictype`        | string  | ✅ **YES**  | `HTTP`, `HTTPS`, `QUICT`, `TCPT` | Protocol type                  | -              |
+| `host`               | string  | ✅ **YES**  | See host rules                   | Format depends on traffic type | -              |
+| `operation`          | string  | ✅ **YES**  | See operation rules              | Depends on traffic type        | -              |
+| `interval`           | integer | ✅ **YES**  | > 60 (seconds)                   | Time between operations        | -              |
+| `datasize`           | integer | ❌ No       | 0 - 5000 (MB)                    | Data transfer size             | `0`            |
+| `network`            | string  | ❌ No       | `IPv4`, `IPv6`                   | IP version                     | Auto-detected  |
+| `dscpvalue`          | integer | ❌ No       | 0 - 63                           | QoS marking                    | `0`            |
+| `port`               | string  | ⚠️ **COND** | `"1"` - `"65535"`                | **Required for QUICT/TCPT**    | -              |
+| `interface`          | string  | ❌ No       | Interface name                   | Network interface              | System default |
+| `connectioninterval` | integer | ❌ No       | Positive integer                 | Keep connection open (sec)     | `0`            |
+| `filename`           | string  | ❌ No       | Any string                       | Specific filename              | Auto-generated |
+| `packetsize`         | integer | ❌ No       | Positive integer                 | Packet size (bytes)            | `0`            |
+| `username`           | string  | ❌ No       | Any string                       | Authentication username        | -              |
+| `password`           | string  | ❌ No       | Any string                       | Authentication password        | -              |
+| `useragent`          | string  | ❌ No       | Max 256 chars                    | HTTP User-Agent header         | -              |
+| `payload`            | string  | ❌ No       | Any string                       | Custom payload                 | -              |
+| `traffic_schedule`   | object  | ❌ No       | Schedule object                  | When to run                    | 24/7 if empty  |
 
 **Legend:**
+
 - ✅ **YES** = Always required
 - ⚠️ **COND** = Conditionally required (depends on `traffictype`)
 - ❌ **No** = Optional
@@ -152,6 +178,7 @@ Delete all client traffic configurations.
 ## Field-by-Field Validation
 
 ### 1. `status` (Session Level)
+
 ```
 REQUIRED: YES
 TYPE: string
@@ -160,6 +187,7 @@ ERROR: "status field value should be [enable/disable]"
 ```
 
 ### 2. `traffictype`
+
 ```
 REQUIRED: YES
 TYPE: string
@@ -172,6 +200,7 @@ CASE SENSITIVE: YES (must be uppercase)
 ```
 
 ### 3. `host`
+
 ```
 REQUIRED: YES
 TYPE: string
@@ -199,6 +228,7 @@ ERROR (QUICT/TCPT): "host field value is invalid IPv4/IPv6 or hostname address"
 ```
 
 ### 4. `operation`
+
 ```
 REQUIRED: YES
 TYPE: string
@@ -215,6 +245,7 @@ QUICT/TCPT:
 ```
 
 ### 5. `interval`
+
 ```
 REQUIRED: YES
 TYPE: integer
@@ -226,6 +257,7 @@ ERROR: "client operation timeout value has to be more than 60 seconds"
 ```
 
 ### 6. `datasize`
+
 ```
 REQUIRED: NO
 TYPE: integer
@@ -241,6 +273,7 @@ DESCRIPTION:
 ```
 
 ### 7. `network`
+
 ```
 REQUIRED: NO (recommended when host is IP address)
 TYPE: string
@@ -253,6 +286,7 @@ ERROR: "network field value should be [IPv4/IPv6]"
 ```
 
 ### 8. `dscpvalue`
+
 ```
 REQUIRED: NO
 TYPE: integer
@@ -269,6 +303,7 @@ Common DSCP Values:
 ```
 
 ### 9. `port` (QUICT/TCPT Only)
+
 ```
 REQUIRED: YES for QUICT and TCPT, NO for HTTP/HTTPS
 TYPE: string (numeric string)
@@ -285,6 +320,7 @@ ERROR (invalid): "port field value must be a valid port number (0-65535)"
 ```
 
 ### 10. `interface`
+
 ```
 REQUIRED: NO
 TYPE: string
@@ -298,6 +334,7 @@ EXAMPLES:
 ```
 
 ### 11. `connectioninterval`
+
 ```
 REQUIRED: NO
 TYPE: integer
@@ -311,6 +348,7 @@ DESCRIPTION:
 ```
 
 ### 12. `filename`
+
 ```
 REQUIRED: NO
 TYPE: string
@@ -322,6 +360,7 @@ DESCRIPTION:
 ```
 
 ### 13. `packetsize`
+
 ```
 REQUIRED: NO
 TYPE: integer
@@ -332,6 +371,7 @@ DESCRIPTION: Controls packet size for network optimization
 ```
 
 ### 14. `username` and `password`
+
 ```
 REQUIRED: NO
 TYPE: string
@@ -342,6 +382,7 @@ DESCRIPTION:
 ```
 
 ### 15. `useragent`
+
 ```
 REQUIRED: NO
 TYPE: string
@@ -361,6 +402,7 @@ EXAMPLES:
 ```
 
 ### 16. `payload`
+
 ```
 REQUIRED: NO
 TYPE: string
@@ -369,6 +411,7 @@ DESCRIPTION: Custom payload data (use case dependent)
 ```
 
 ### 17. `traffic_schedule`
+
 ```
 REQUIRED: NO
 TYPE: object
@@ -388,6 +431,7 @@ See "Traffic Schedule Validation" section for details
 **Encryption:** None
 
 **Required Fields:**
+
 - ✅ `status` = `"enable"` or `"disable"`
 - ✅ `traffictype` = `"HTTP"`
 - ✅ `host` = Full HTTP URL (MUST start with `http://`)
@@ -395,6 +439,7 @@ See "Traffic Schedule Validation" section for details
 - ✅ `interval` > 60 seconds
 
 **Optional Fields:**
+
 - `datasize` (0-5000 MB)
 - `network` (`IPv4`/`IPv6`)
 - `dscpvalue` (0-63)
@@ -408,6 +453,7 @@ See "Traffic Schedule Validation" section for details
 - `traffic_schedule`
 
 **NOT Used:**
+
 - ❌ `port` (taken from URL)
 - ❌ `packetsize` (HTTP protocol managed)
 
@@ -417,30 +463,31 @@ See "Traffic Schedule Validation" section for details
 if (traffictype === "HTTP") {
   // URL must be valid
   if (!isValidURL(host)) {
-    ERROR: "[Remote:{ip}]host value: {host} not valid URL"
+    ERROR: "[Remote:{ip}]host value: {host} not valid URL";
   }
 
   // URL scheme must be http
   if (url.scheme !== "http") {
-    ERROR: "[Remote:{ip}]provided URL scheme is not HTTP"
+    ERROR: "[Remote:{ip}]provided URL scheme is not HTTP";
   }
 
   // Operation must be GET/POST/PUT
   if (!["GET", "POST", "PUT"].includes(operation)) {
-    ERROR: "operation field value should be [ GET/POST/PUT ]"
+    ERROR: "operation field value should be [ GET/POST/PUT ]";
   }
 
   // If network is specified and URL contains IP, they must match
   if (network === "IPv6" && isIPv4(url.hostname)) {
-    ERROR: "[Remote:{ip}]provided URL: {url} is IPv4 but network is IPv6"
+    ERROR: "[Remote:{ip}]provided URL: {url} is IPv4 but network is IPv6";
   }
   if (network === "IPv4" && isIPv6(url.hostname)) {
-    ERROR: "[Remote:{ip}]provided URL: {url} is IPv6 but network is IPv4"
+    ERROR: "[Remote:{ip}]provided URL: {url} is IPv6 but network is IPv4";
   }
 }
 ```
 
 **Example:**
+
 ```json
 {
   "status": "enable",
@@ -465,6 +512,7 @@ if (traffictype === "HTTP") {
 **Encryption:** TLS/SSL
 
 **Required Fields:**
+
 - ✅ `status` = `"enable"` or `"disable"`
 - ✅ `traffictype` = `"HTTPS"`
 - ✅ `host` = Full HTTPS URL (MUST start with `https://`)
@@ -472,6 +520,7 @@ if (traffictype === "HTTP") {
 - ✅ `interval` > 60 seconds
 
 **Optional Fields:**
+
 - Same as HTTP (see above)
 
 **Validation:**
@@ -480,27 +529,28 @@ if (traffictype === "HTTP") {
 if (traffictype === "HTTPS") {
   // URL must be valid
   if (!isValidURL(host)) {
-    ERROR: "[Remote:{ip}]host value: {host} not valid URL"
+    ERROR: "[Remote:{ip}]host value: {host} not valid URL";
   }
 
   // URL scheme must be https
   if (url.scheme !== "https") {
-    ERROR: "[Remote:{ip}]provided URL scheme is not HTTPS"
+    ERROR: "[Remote:{ip}]provided URL scheme is not HTTPS";
   }
 
   // Operation must be GET/POST/PUT
   if (!["GET", "POST", "PUT"].includes(operation)) {
-    ERROR: "operation field value should be [ GET/POST/PUT ]"
+    ERROR: "operation field value should be [ GET/POST/PUT ]";
   }
 
   // Network/IP version validation (same as HTTP)
   if (network === "IPv6" && isIPv4(url.hostname)) {
-    ERROR: "[Remote:{ip}]provided URL: {url} is IPv4 but network is IPv6"
+    ERROR: "[Remote:{ip}]provided URL: {url} is IPv4 but network is IPv6";
   }
 }
 ```
 
 **Example:**
+
 ```json
 {
   "status": "enable",
@@ -524,6 +574,7 @@ if (traffictype === "HTTPS") {
 **Encryption:** Built-in
 
 **Required Fields:**
+
 - ✅ `status` = `"enable"` or `"disable"`
 - ✅ `traffictype` = `"QUICT"`
 - ✅ `host` = IP address or hostname (NOT URL)
@@ -532,6 +583,7 @@ if (traffictype === "HTTPS") {
 - ✅ `interval` > 60 seconds
 
 **Optional Fields:**
+
 - `datasize` (0-5000 MB)
 - `network` (`IPv4`/`IPv6`)
 - `dscpvalue` (0-63)
@@ -545,6 +597,7 @@ if (traffictype === "HTTPS") {
 - `traffic_schedule`
 
 **NOT Used:**
+
 - ❌ `useragent` (not applicable to QUIC)
 
 **Validation:**
@@ -553,37 +606,38 @@ if (traffictype === "HTTPS") {
 if (traffictype === "QUICT") {
   // Host must be IP or hostname (not URL)
   if (!isIP(host) && !isValidHostname(host)) {
-    ERROR: "host field value is invalid IPv4/IPv6 or hostname address"
+    ERROR: "host field value is invalid IPv4/IPv6 or hostname address";
   }
 
   // Port is REQUIRED
   if (port === "") {
-    ERROR: "port field is required for QUICT traffic"
+    ERROR: "port field is required for QUICT traffic";
   }
 
   // Port must be valid
   if (!isValidPort(port)) {
-    ERROR: "port field value must be a valid port number (0-65535)"
+    ERROR: "port field value must be a valid port number (0-65535)";
   }
 
   // Operation must be upload/download
   if (!["upload", "download"].includes(operation)) {
-    ERROR: "QUICT operation field value should be [upload/download]"
+    ERROR: "QUICT operation field value should be [upload/download]";
   }
 
   // Network/IP version validation
   if (isIP(host)) {
     if (network === "IPv6" && !isIPv6(host)) {
-      ERROR: "host field value is not IPv6"
+      ERROR: "host field value is not IPv6";
     }
     if (network === "IPv4" && !isIPv4(host)) {
-      ERROR: "host field value is not IPv4"
+      ERROR: "host field value is not IPv4";
     }
   }
 }
 ```
 
 **Example:**
+
 ```json
 {
   "status": "enable",
@@ -607,6 +661,7 @@ if (traffictype === "QUICT") {
 **Encryption:** None (plain TCP)
 
 **Required Fields:**
+
 - ✅ `status` = `"enable"` or `"disable"`
 - ✅ `traffictype` = `"TCPT"`
 - ✅ `host` = IP address or hostname (NOT URL)
@@ -615,6 +670,7 @@ if (traffictype === "QUICT") {
 - ✅ `interval` > 60 seconds
 
 **Optional Fields:**
+
 - Same as QUICT (see above)
 
 **Validation:**
@@ -623,37 +679,38 @@ if (traffictype === "QUICT") {
 if (traffictype === "TCPT") {
   // Host must be IP or hostname (not URL)
   if (!isIP(host) && !isValidHostname(host)) {
-    ERROR: "host field value is invalid IPv4/IPv6 or hostname address"
+    ERROR: "host field value is invalid IPv4/IPv6 or hostname address";
   }
 
   // Port is REQUIRED
   if (port === "") {
-    ERROR: "port field is required for TCPT traffic"
+    ERROR: "port field is required for TCPT traffic";
   }
 
   // Port must be valid
   if (!isValidPort(port)) {
-    ERROR: "port field value must be a valid port number (0-65535)"
+    ERROR: "port field value must be a valid port number (0-65535)";
   }
 
   // Operation must be upload/download
   if (!["upload", "download"].includes(operation)) {
-    ERROR: "TCPT operation field value should be [upload/download]"
+    ERROR: "TCPT operation field value should be [upload/download]";
   }
 
   // Network/IP version validation (same as QUICT)
   if (isIP(host)) {
     if (network === "IPv6" && !isIPv6(host)) {
-      ERROR: "host field value is not IPv6"
+      ERROR: "host field value is not IPv6";
     }
     if (network === "IPv4" && !isIPv4(host)) {
-      ERROR: "host field value is not IPv4"
+      ERROR: "host field value is not IPv4";
     }
   }
 }
 ```
 
 **Example:**
+
 ```json
 {
   "status": "enable",
@@ -674,12 +731,12 @@ if (traffictype === "TCPT") {
 
 ### Critical Rules by Traffic Type
 
-| Traffic Type | Host Format | Port Specified | URL Scheme Required | Example |
-|--------------|-------------|----------------|---------------------|---------|
-| **HTTP** | Full URL | ❌ In URL | ✅ `http://` | `http://example.com/file` |
-| **HTTPS** | Full URL | ❌ In URL | ✅ `https://` | `https://example.com/file` |
-| **QUICT** | IP or hostname | ✅ Separate field | ❌ No scheme | `192.168.1.100` |
-| **TCPT** | IP or hostname | ✅ Separate field | ❌ No scheme | `server.local` |
+| Traffic Type | Host Format    | Port Specified    | URL Scheme Required | Example                    |
+| ------------ | -------------- | ----------------- | ------------------- | -------------------------- |
+| **HTTP**     | Full URL       | ❌ In URL         | ✅ `http://`        | `http://example.com/file`  |
+| **HTTPS**    | Full URL       | ❌ In URL         | ✅ `https://`       | `https://example.com/file` |
+| **QUICT**    | IP or hostname | ✅ Separate field | ❌ No scheme        | `192.168.1.100`            |
+| **TCPT**     | IP or hostname | ✅ Separate field | ❌ No scheme        | `server.local`             |
 
 ### Host Validation Logic
 
@@ -689,26 +746,25 @@ function validateHost(traffictype, host) {
     // Must be valid URL
     const url = parseURL(host);
     if (!url) {
-      ERROR: "[Remote:{ip}]host value: {host} not valid URL"
+      ERROR: "[Remote:{ip}]host value: {host} not valid URL";
     }
 
     // Scheme must match traffic type
     if (traffictype === "HTTP" && url.scheme !== "http") {
-      ERROR: "[Remote:{ip}]provided URL scheme is not HTTP"
+      ERROR: "[Remote:{ip}]provided URL scheme is not HTTP";
     }
     if (traffictype === "HTTPS" && url.scheme !== "https") {
-      ERROR: "[Remote:{ip}]provided URL scheme is not HTTPS"
+      ERROR: "[Remote:{ip}]provided URL scheme is not HTTPS";
     }
 
     // Validate hostname is valid
     if (!isIP(url.hostname) && !isValidHostname(url.hostname)) {
-      ERROR: "[Remote:{ip}]provided URL might have invalid hostname: {hostname}"
+      ERROR: "[Remote:{ip}]provided URL might have invalid hostname: {hostname}";
     }
-
   } else if (traffictype === "QUICT" || traffictype === "TCPT") {
     // Must be IP or hostname (NOT URL)
     if (!isIP(host) && !isValidHostname(host)) {
-      ERROR: "host field value is invalid IPv4/IPv6 or hostname address"
+      ERROR: "host field value is invalid IPv4/IPv6 or hostname address";
     }
   }
 }
@@ -717,6 +773,7 @@ function validateHost(traffictype, host) {
 ### Examples
 
 **✅ Valid HTTP/HTTPS Hosts:**
+
 ```
 "http://example.com/api/data"
 "https://cdn.example.com/files/video.mp4"
@@ -725,6 +782,7 @@ function validateHost(traffictype, host) {
 ```
 
 **✅ Valid QUICT/TCPT Hosts:**
+
 ```
 "192.168.1.100"
 "10.0.0.1"
@@ -735,6 +793,7 @@ function validateHost(traffictype, host) {
 ```
 
 **❌ Invalid Examples:**
+
 ```
 // HTTP/HTTPS with missing scheme
 "example.com/file"          // ERROR: missing http:// or https://
@@ -762,30 +821,32 @@ function validateHost(traffictype, host) {
 The agent validates that `host` and `network` fields are consistent.
 
 **For HTTP/HTTPS (URL-based):**
+
 ```javascript
 if ((traffictype === "HTTP" || traffictype === "HTTPS") && network !== "") {
   const url = parseURL(host);
   const hostname = url.hostname;
 
   if (isIPv4(hostname) && network === "IPv6") {
-    ERROR: "[Remote:{ip}]provided URL: {url} is IPv4 but network is IPv6"
+    ERROR: "[Remote:{ip}]provided URL: {url} is IPv4 but network is IPv6";
   }
 
   if (isIPv6(hostname) && network === "IPv4") {
-    ERROR: "[Remote:{ip}]provided URL: {url} is IPv6 but network is IPv4"
+    ERROR: "[Remote:{ip}]provided URL: {url} is IPv6 but network is IPv4";
   }
 }
 ```
 
 **For QUICT/TCPT (IP/hostname-based):**
+
 ```javascript
 if ((traffictype === "QUICT" || traffictype === "TCPT") && network !== "") {
   if (isIP(host)) {
     if (network === "IPv6" && !isIPv6(host)) {
-      ERROR: "host field value is not IPv6"
+      ERROR: "host field value is not IPv6";
     }
     if (network === "IPv4" && !isIPv4(host)) {
-      ERROR: "host field value is not IPv4"
+      ERROR: "host field value is not IPv4";
     }
   }
 }
@@ -793,15 +854,15 @@ if ((traffictype === "QUICT" || traffictype === "TCPT") && network !== "") {
 
 ### Validation Matrix
 
-| Traffic Type | Host Value | Network Value | Validation | Error |
-|--------------|------------|---------------|------------|-------|
-| HTTP/HTTPS | `http://192.168.1.1/` | `IPv4` | ✅ PASS | - |
-| HTTP/HTTPS | `http://192.168.1.1/` | `IPv6` | ❌ FAIL | "provided URL: ... is IPv4 but network is IPv6" |
-| HTTP/HTTPS | `https://example.com/` | `IPv4` | ✅ PASS | Assumes DNS resolves to IPv4 |
-| QUICT/TCPT | `192.168.1.1` | `IPv4` | ✅ PASS | - |
-| QUICT/TCPT | `192.168.1.1` | `IPv6` | ❌ FAIL | "host field value is not IPv6" |
-| QUICT/TCPT | `server.com` | `IPv4` | ✅ PASS | Assumes DNS resolves to IPv4 |
-| QUICT/TCPT | `server.com` | (empty) | ✅ PASS | Uses system DNS |
+| Traffic Type | Host Value             | Network Value | Validation | Error                                           |
+| ------------ | ---------------------- | ------------- | ---------- | ----------------------------------------------- |
+| HTTP/HTTPS   | `http://192.168.1.1/`  | `IPv4`        | ✅ PASS    | -                                               |
+| HTTP/HTTPS   | `http://192.168.1.1/`  | `IPv6`        | ❌ FAIL    | "provided URL: ... is IPv4 but network is IPv6" |
+| HTTP/HTTPS   | `https://example.com/` | `IPv4`        | ✅ PASS    | Assumes DNS resolves to IPv4                    |
+| QUICT/TCPT   | `192.168.1.1`          | `IPv4`        | ✅ PASS    | -                                               |
+| QUICT/TCPT   | `192.168.1.1`          | `IPv6`        | ❌ FAIL    | "host field value is not IPv6"                  |
+| QUICT/TCPT   | `server.com`           | `IPv4`        | ✅ PASS    | Assumes DNS resolves to IPv4                    |
+| QUICT/TCPT   | `server.com`           | (empty)       | ✅ PASS    | Uses system DNS                                 |
 
 ---
 
@@ -825,7 +886,7 @@ Same as other traffic types.
 
 ```javascript
 if (traffic_schedule === {} || traffic_schedule === null) {
-  traffic_schedule.default = true;  // 24/7 operation
+  traffic_schedule.default = true; // 24/7 operation
 }
 ```
 
@@ -846,6 +907,7 @@ if (traffic_schedule === {} || traffic_schedule === null) {
 ### Error Response
 
 **Status Codes:**
+
 - `400 Bad Request` - Validation error
 - `500 Internal Server Error` - Server error
 - `503 Service Unavailable` - Server busy
@@ -863,43 +925,61 @@ if (traffic_schedule === {} || traffic_schedule === null) {
 
 ### Complete Error Reference
 
-| Validation | Error Message |
-|------------|---------------|
-| **Global Status** | "traffic status field is missing or status value is not from enable or disable" |
-| **Session Status** | "status field value should be [enable/disable]" |
-| **Traffic Type** | "traffictype field value should be [HTTP/HTTPS/QUICT/TCPT]" |
-| **Data Size Exceeded** | "datasize field value can not be greater than 5000" |
-| **Interval Too Low** | "client operation timeout value has to be more than 60 seconds" |
-| **Network Invalid** | "network field value should be [IPv4/IPv6]" |
-| **DSCP Range** | "DSCP value should be in range 0-63" |
-| **User Agent Too Long** | "UserAgent field value is too long. It should be less than 256 characters." |
-| **HTTP/HTTPS: Invalid URL** | "[Remote:{ip}]host value: {host} not valid URL" |
-| **HTTP/HTTPS: IPv4/IPv6 Mismatch** | "[Remote:{ip}]provided URL: {url} is IPv4 but network is IPv6" |
-| **HTTP/HTTPS: Invalid Hostname** | "[Remote:{ip}]provided URL might have invalid hostname: {hostname}" |
-| **HTTP/HTTPS: Wrong Scheme (HTTP)** | "[Remote:{ip}]provided URL scheme is not HTTP" |
-| **HTTP/HTTPS: Wrong Scheme (HTTPS)** | "[Remote:{ip}]provided URL scheme is not HTTPS" |
-| **HTTP/HTTPS: Operation** | "operation field value should be [ GET/POST/PUT ]" |
-| **QUICT: Invalid Host** | "host field value is invalid IPv4/IPv6 or hostname address" |
-| **QUICT: IPv6 Mismatch** | "host field value is not IPv6" |
-| **QUICT: IPv4 Mismatch** | "host field value is not IPv4" |
-| **QUICT: Operation** | "QUICT operation field value should be [upload/download]" |
-| **QUICT: Missing Port** | "port field is required for QUICT traffic" |
-| **QUICT: Invalid Port** | "port field value must be a valid port number (0-65535)" |
-| **TCPT: Invalid Host** | "host field value is invalid IPv4/IPv6 or hostname address" |
-| **TCPT: IPv6 Mismatch** | "host field value is not IPv6" |
-| **TCPT: IPv4 Mismatch** | "host field value is not IPv4" |
-| **TCPT: Operation** | "TCPT operation field value should be [upload/download]" |
-| **TCPT: Missing Port** | "port field is required for TCPT traffic" |
-| **TCPT: Invalid Port** | "port field value must be a valid port number (0-65535)" |
-| **Server Busy** | "Another API call is in progress. Please wait." |
+| Validation                           | Error Message                                                                   |
+| ------------------------------------ | ------------------------------------------------------------------------------- |
+| **Global Status**                    | "traffic status field is missing or status value is not from enable or disable" |
+| **Session Status**                   | "status field value should be [enable/disable]"                                 |
+| **Traffic Type**                     | "traffictype field value should be [HTTP/HTTPS/QUICT/TCPT]"                     |
+| **Data Size Exceeded**               | "datasize field value can not be greater than 5000"                             |
+| **Interval Too Low**                 | "client operation timeout value has to be more than 60 seconds"                 |
+| **Network Invalid**                  | "network field value should be [IPv4/IPv6]"                                     |
+| **DSCP Range**                       | "DSCP value should be in range 0-63"                                            |
+| **User Agent Too Long**              | "UserAgent field value is too long. It should be less than 256 characters."     |
+| **HTTP/HTTPS: Invalid URL**          | "[Remote:{ip}]host value: {host} not valid URL"                                 |
+| **HTTP/HTTPS: IPv4/IPv6 Mismatch**   | "[Remote:{ip}]provided URL: {url} is IPv4 but network is IPv6"                  |
+| **HTTP/HTTPS: Invalid Hostname**     | "[Remote:{ip}]provided URL might have invalid hostname: {hostname}"             |
+| **HTTP/HTTPS: Wrong Scheme (HTTP)**  | "[Remote:{ip}]provided URL scheme is not HTTP"                                  |
+| **HTTP/HTTPS: Wrong Scheme (HTTPS)** | "[Remote:{ip}]provided URL scheme is not HTTPS"                                 |
+| **HTTP/HTTPS: Operation**            | "operation field value should be [ GET/POST/PUT ]"                              |
+| **QUICT: Invalid Host**              | "host field value is invalid IPv4/IPv6 or hostname address"                     |
+| **QUICT: IPv6 Mismatch**             | "host field value is not IPv6"                                                  |
+| **QUICT: IPv4 Mismatch**             | "host field value is not IPv4"                                                  |
+| **QUICT: Operation**                 | "QUICT operation field value should be [upload/download]"                       |
+| **QUICT: Missing Port**              | "port field is required for QUICT traffic"                                      |
+| **QUICT: Invalid Port**              | "port field value must be a valid port number (0-65535)"                        |
+| **TCPT: Invalid Host**               | "host field value is invalid IPv4/IPv6 or hostname address"                     |
+| **TCPT: IPv6 Mismatch**              | "host field value is not IPv6"                                                  |
+| **TCPT: IPv4 Mismatch**              | "host field value is not IPv4"                                                  |
+| **TCPT: Operation**                  | "TCPT operation field value should be [upload/download]"                        |
+| **TCPT: Missing Port**               | "port field is required for TCPT traffic"                                       |
+| **TCPT: Invalid Port**               | "port field value must be a valid port number (0-65535)"                        |
+| **Server Busy**                      | "Another API call is in progress. Please wait."                                 |
 
 ---
 
 ## Complete Examples
 
+The examples below cover every supported traffic type and operation. Replace the sample agent address and destination hosts with reachable endpoints before running them. QUICT and TCPT destinations must run compatible traffic servers on the specified ports.
+
+The outer `curl -X POST` configures the agent. The session's `operation` selects the traffic the agent generates, including `PUT`.
+
+| Traffic Type | Operation  | Example                                               |
+| :----------- | :--------- | :---------------------------------------------------- |
+| `HTTP`       | `GET`      | [Example 12](#example-12-http-get-request)            |
+| `HTTP`       | `POST`     | [Example 2](#example-2-http-post-with-authentication) |
+| `HTTP`       | `PUT`      | [Example 13](#example-13-http-put-upload)             |
+| `HTTPS`      | `GET`      | [Example 1](#example-1-https-get-request)             |
+| `HTTPS`      | `POST`     | [Example 14](#example-14-https-post-upload)           |
+| `HTTPS`      | `PUT`      | [Example 15](#example-15-https-put-upload-ipv6)       |
+| `QUICT`      | `upload`   | [Example 3](#example-3-quic-upload-traffic)           |
+| `QUICT`      | `download` | [Example 16](#example-16-quic-download-traffic)       |
+| `TCPT`       | `upload`   | [Example 17](#example-17-tcp-upload-traffic)          |
+| `TCPT`       | `download` | [Example 4](#example-4-tcp-download-ipv6)             |
+
 ### Example 1: HTTPS GET Request
 
 **Request:**
+
 ```bash
 curl -X POST http://192.168.1.100:8083/device/traffic/client/config \
   -H "Content-Type: application/json" \
@@ -921,6 +1001,7 @@ curl -X POST http://192.168.1.100:8083/device/traffic/client/config \
 ```
 
 **Response:**
+
 ```json
 {
   "status": "success"
@@ -932,6 +1013,7 @@ curl -X POST http://192.168.1.100:8083/device/traffic/client/config \
 ### Example 2: HTTP POST with Authentication
 
 **Request:**
+
 ```bash
 curl -X POST http://192.168.1.100:8083/device/traffic/client/config \
   -H "Content-Type: application/json" \
@@ -959,6 +1041,7 @@ curl -X POST http://192.168.1.100:8083/device/traffic/client/config \
 ### Example 3: QUIC Upload Traffic
 
 **Request:**
+
 ```bash
 curl -X POST http://192.168.1.100:8083/device/traffic/client/config \
   -H "Content-Type: application/json" \
@@ -985,6 +1068,7 @@ curl -X POST http://192.168.1.100:8083/device/traffic/client/config \
 ### Example 4: TCP Download (IPv6)
 
 **Request:**
+
 ```bash
 curl -X POST http://192.168.1.100:8083/device/traffic/client/config \
   -H "Content-Type: application/json" \
@@ -1011,6 +1095,7 @@ curl -X POST http://192.168.1.100:8083/device/traffic/client/config \
 ### Example 5: Multiple Client Operations with Schedule
 
 **Request:**
+
 ```bash
 curl -X POST http://192.168.1.100:8083/device/traffic/client/config \
   -H "Content-Type: application/json" \
@@ -1057,6 +1142,7 @@ curl -X POST http://192.168.1.100:8083/device/traffic/client/config \
 ### Example 6: Validation Error - Interval Too Low
 
 **Request:**
+
 ```bash
 curl -X POST http://192.168.1.100:8083/device/traffic/client/config \
   -H "Content-Type: application/json" \
@@ -1075,6 +1161,7 @@ curl -X POST http://192.168.1.100:8083/device/traffic/client/config \
 ```
 
 **Response:**
+
 ```json
 {
   "status": "error",
@@ -1087,6 +1174,7 @@ curl -X POST http://192.168.1.100:8083/device/traffic/client/config \
 ### Example 7: Validation Error - Wrong URL Scheme
 
 **Request:**
+
 ```bash
 curl -X POST http://192.168.1.100:8083/device/traffic/client/config \
   -H "Content-Type: application/json" \
@@ -1105,6 +1193,7 @@ curl -X POST http://192.168.1.100:8083/device/traffic/client/config \
 ```
 
 **Response:**
+
 ```json
 {
   "status": "error",
@@ -1117,6 +1206,7 @@ curl -X POST http://192.168.1.100:8083/device/traffic/client/config \
 ### Example 8: Validation Error - Missing Port for QUICT
 
 **Request:**
+
 ```bash
 curl -X POST http://192.168.1.100:8083/device/traffic/client/config \
   -H "Content-Type: application/json" \
@@ -1135,6 +1225,7 @@ curl -X POST http://192.168.1.100:8083/device/traffic/client/config \
 ```
 
 **Response:**
+
 ```json
 {
   "status": "error",
@@ -1147,6 +1238,7 @@ curl -X POST http://192.168.1.100:8083/device/traffic/client/config \
 ### Example 9: Validation Error - IP Version Mismatch
 
 **Request:**
+
 ```bash
 curl -X POST http://192.168.1.100:8083/device/traffic/client/config \
   -H "Content-Type: application/json" \
@@ -1166,6 +1258,7 @@ curl -X POST http://192.168.1.100:8083/device/traffic/client/config \
 ```
 
 **Response:**
+
 ```json
 {
   "status": "error",
@@ -1178,6 +1271,7 @@ curl -X POST http://192.168.1.100:8083/device/traffic/client/config \
 ### Example 10: Validation Error - Data Size Exceeded
 
 **Request:**
+
 ```bash
 curl -X POST http://192.168.1.100:8083/device/traffic/client/config \
   -H "Content-Type: application/json" \
@@ -1197,6 +1291,7 @@ curl -X POST http://192.168.1.100:8083/device/traffic/client/config \
 ```
 
 **Response:**
+
 ```json
 {
   "status": "error",
@@ -1209,6 +1304,7 @@ curl -X POST http://192.168.1.100:8083/device/traffic/client/config \
 ### Example 11: Validation Error - User Agent Too Long
 
 **Request:**
+
 ```bash
 curl -X POST http://192.168.1.100:8083/device/traffic/client/config \
   -H "Content-Type: application/json" \
@@ -1228,6 +1324,7 @@ curl -X POST http://192.168.1.100:8083/device/traffic/client/config \
 ```
 
 **Response:**
+
 ```json
 {
   "status": "error",
@@ -1237,9 +1334,168 @@ curl -X POST http://192.168.1.100:8083/device/traffic/client/config \
 
 ---
 
+### Example 12: HTTP GET Request
+
+**Request:**
+
+```bash
+curl -X POST http://192.168.1.100:8083/device/traffic/client/config \
+  -H "Content-Type: application/json" \
+  -d '{
+  "status": "enable",
+  "clientoperation": [
+    {
+      "status": "enable",
+      "traffictype": "HTTP",
+      "host": "http://example.com/files/test.bin",
+      "operation": "GET",
+      "interval": 120,
+      "datasize": 100,
+      "network": "IPv4",
+      "dscpvalue": 0
+    }
+  ]
+}'
+```
+
+---
+
+### Example 13: HTTP PUT Upload
+
+**Request:**
+
+```bash
+curl -X POST http://192.168.1.100:8083/device/traffic/client/config \
+  -H "Content-Type: application/json" \
+  -d '{
+  "status": "enable",
+  "clientoperation": [
+    {
+      "status": "enable",
+      "traffictype": "HTTP",
+      "host": "http://example.com/upload/test.bin",
+      "operation": "PUT",
+      "interval": 120,
+      "datasize": 100,
+      "network": "IPv4",
+      "dscpvalue": 0
+    }
+  ]
+}'
+```
+
+---
+
+### Example 14: HTTPS POST Upload
+
+**Request:**
+
+```bash
+curl -X POST http://192.168.1.100:8083/device/traffic/client/config \
+  -H "Content-Type: application/json" \
+  -d '{
+  "status": "enable",
+  "clientoperation": [
+    {
+      "status": "enable",
+      "traffictype": "HTTPS",
+      "host": "https://example.com/upload",
+      "operation": "POST",
+      "interval": 120,
+      "datasize": 100,
+      "network": "IPv4",
+      "dscpvalue": 0
+    }
+  ]
+}'
+```
+
+---
+
+### Example 15: HTTPS PUT Upload (IPv6)
+
+**Request:**
+
+```bash
+curl -X POST http://192.168.1.100:8083/device/traffic/client/config \
+  -H "Content-Type: application/json" \
+  -d '{
+  "status": "enable",
+  "clientoperation": [
+    {
+      "status": "enable",
+      "traffictype": "HTTPS",
+      "host": "https://[2001:db8::10]/upload/test.bin",
+      "operation": "PUT",
+      "interval": 120,
+      "datasize": 100,
+      "network": "IPv6",
+      "dscpvalue": 0
+    }
+  ]
+}'
+```
+
+---
+
+### Example 16: QUIC Download Traffic
+
+**Request:**
+
+```bash
+curl -X POST http://192.168.1.100:8083/device/traffic/client/config \
+  -H "Content-Type: application/json" \
+  -d '{
+  "status": "enable",
+  "clientoperation": [
+    {
+      "status": "enable",
+      "traffictype": "QUICT",
+      "host": "192.168.1.200",
+      "port": "4433",
+      "operation": "download",
+      "interval": 120,
+      "datasize": 100,
+      "network": "IPv4",
+      "dscpvalue": 0
+    }
+  ]
+}'
+```
+
+---
+
+### Example 17: TCP Upload Traffic
+
+**Request:**
+
+```bash
+curl -X POST http://192.168.1.100:8083/device/traffic/client/config \
+  -H "Content-Type: application/json" \
+  -d '{
+  "status": "enable",
+  "clientoperation": [
+    {
+      "status": "enable",
+      "traffictype": "TCPT",
+      "host": "192.168.1.200",
+      "port": "8080",
+      "operation": "upload",
+      "interval": 120,
+      "datasize": 100,
+      "network": "IPv4",
+      "dscpvalue": 0
+    }
+  ]
+}'
+```
+
+---
+
 ## Summary of Critical Validations
 
 ### ✅ Always Required (All Traffic Types)
+
 - `status` (global and per-session)
 - `traffictype`
 - `host` (format depends on traffic type)
@@ -1248,22 +1504,22 @@ curl -X POST http://192.168.1.100:8083/device/traffic/client/config \
 
 ### ⚠️ Traffic Type-Specific Requirements
 
-| Protocol | Host Format | Port Required | Operation Values | URL Scheme Required |
-|----------|-------------|---------------|------------------|---------------------|
-| **HTTP** | Full URL | ❌ (in URL) | GET, POST, PUT | ✅ `http://` |
-| **HTTPS** | Full URL | ❌ (in URL) | GET, POST, PUT | ✅ `https://` |
-| **QUICT** | IP/hostname | ✅ **YES** | upload, download | ❌ No scheme |
-| **TCPT** | IP/hostname | ✅ **YES** | upload, download | ❌ No scheme |
+| Protocol  | Host Format | Port Required | Operation Values | URL Scheme Required |
+| --------- | ----------- | ------------- | ---------------- | ------------------- |
+| **HTTP**  | Full URL    | ❌ (in URL)   | GET, POST, PUT   | ✅ `http://`        |
+| **HTTPS** | Full URL    | ❌ (in URL)   | GET, POST, PUT   | ✅ `https://`       |
+| **QUICT** | IP/hostname | ✅ **YES**    | upload, download | ❌ No scheme        |
+| **TCPT**  | IP/hostname | ✅ **YES**    | upload, download | ❌ No scheme        |
 
 ### 🔢 Numeric Constraints
 
-| Field | Min | Max | Default |
-|-------|-----|-----|---------|
-| `interval` | 61 sec | No limit | Required |
-| `datasize` | 0 MB | 5000 MB | 0 MB |
-| `dscpvalue` | 0 | 63 | 0 |
-| `port` | 1 | 65535 | Required for QUICT/TCPT |
-| `useragent` length | 0 chars | 256 chars | System default |
+| Field              | Min     | Max       | Default                 |
+| ------------------ | ------- | --------- | ----------------------- |
+| `interval`         | 61 sec  | No limit  | Required                |
+| `datasize`         | 0 MB    | 5000 MB   | 0 MB                    |
+| `dscpvalue`        | 0       | 63        | 0                       |
+| `port`             | 1       | 65535     | Required for QUICT/TCPT |
+| `useragent` length | 0 chars | 256 chars | System default          |
 
 ### 🌐 IP Validation Rules
 
