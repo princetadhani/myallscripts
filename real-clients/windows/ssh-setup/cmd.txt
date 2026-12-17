@@ -1,1 +1,1 @@
-powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\Install-OpenSSH.ps1
+powershell.exe -NoProfile -ExecutionPolicy Bypass -File "$(Join-Path ([Environment]::GetFolderPath('Desktop')) 'ssh-setup\Install-OpenSSH.ps1')"

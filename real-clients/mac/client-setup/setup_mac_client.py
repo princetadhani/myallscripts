@@ -31,10 +31,10 @@ except ImportError:
     sys.exit("Install the SSH dependency: python3 -m pip install paramiko")
 
 # Editable lab credentials. Leave a password blank to receive a hidden prompt.
-SSH_USERNAME = "admin"
-SSH_PASSWORD = "AirTight2014"
+SSH_USERNAME = "pune-lab"
+SSH_PASSWORD = "Arista1234"
 # Password for built-in Screen Sharing's "VNC viewers may control screen" option.
-VNC_PASSWORD = "welcome"
+VNC_PASSWORD = "Arista1234"
 # None means use the SSH password. Set separately if sudo uses another password.
 SUDO_PASSWORD = None
 # None reuses the SSH account/password. Set these to use another local admin.
@@ -76,8 +76,27 @@ if [ ! -x "$brew" ]; then
     echo '  Installing Homebrew using its official installer (this can take several minutes)...'
     installer=$(/usr/bin/mktemp /tmp/mac-homebrew-install.XXXXXXXX)
     /bin/chmod 600 "$installer"
-    /usr/bin/curl --connect-timeout 15 --max-time 120 -fsSL \
-        https://raw.githubusercontent.com/Homebrew/install/HEAD/install.sh -o "$installer"
+    # A fresh client's first GitHub connection can time out. Retry only the
+    # download; never execute a partial file or retry a partially run installer.
+    download_status=0
+    for attempt in 1 2 3; do
+        echo "  Downloading Homebrew installer (attempt $attempt/3)..."
+        if /usr/bin/curl --connect-timeout 30 --max-time 120 -fsSL \
+            https://raw.githubusercontent.com/Homebrew/install/HEAD/install.sh -o "$installer"; then
+            download_status=0
+            break
+        else
+            download_status=$?
+        fi
+        if [ "$attempt" -lt 3 ]; then
+            echo "  [INFO] Homebrew installer download failed (curl exit $download_status); retrying in 5 seconds..."
+            /bin/sleep 5
+        fi
+    done
+    if [ "$download_status" != 0 ]; then
+        echo '  [ERROR] Could not download the Homebrew installer after 3 attempts. Check internet access to raw.githubusercontent.com on the target Mac.'
+        exit "$download_status"
+    fi
     /bin/bash "$installer"
     [ -x "$brew" ] || { echo '  [PENDING] Homebrew installation did not create the expected executable.'; exit 2; }
     echo '  [UPDATED] Homebrew: Installed'
@@ -973,7 +992,7 @@ def configure_power_settings(ssh, sudo_password, login_password):
 
 
 def configure_ui_cleanup(ssh, sudo_password, remote_paths):
-    print("\n3.7. Remove Extra Apps from Dock & Install iTerm2", flush=True)
+    print("\n3.8. Remove Extra Apps from Dock & Install iTerm2", flush=True)
     print("  [NOTE] Remove Login Items as needed (manual step).")
     print(INTERNET_INSTALL_NOTE, flush=True)
     while True:
@@ -1007,7 +1026,7 @@ def configure_ui_cleanup(ssh, sudo_password, remote_paths):
             stream=True, private_pty=True,
         )
         if status == 2:
-            print("  [PENDING] Section 3.7 has a remaining manual step; review the instructions above.")
+            print("  [PENDING] Section 3.8 has a remaining manual step; review the instructions above.")
         elif status:
             print("  [PENDING] iTerm2 or Dock setup is incomplete; review the output above.")
         return status != 0
@@ -1040,7 +1059,7 @@ def parse_service_order(output):
 
 
 def configure_wifi_priority(ssh, sudo_password):
-    print("\n3.8. Prioritize Wi-Fi Over Ethernet", flush=True)
+    print("\n3.7. Prioritize Wi-Fi Over Ethernet", flush=True)
     command = '/usr/sbin/networksetup -listnetworkserviceorder'
     try:
         status, output = run(ssh, 'LC_ALL=C ' + command, timeout=30)
@@ -1219,7 +1238,7 @@ def configure_wifiagent(ssh):
             "/usr/bin/unzip -oq " + shlex.quote(archive_path)
             + " -d " + shlex.quote(remote_home)
             + " && /bin/chmod +x " + shlex.quote(installer_path)
-            + " && /usr/bin/test -x " + shlex.quote(installer_path)
+            + " && /bin/test -x " + shlex.quote(installer_path)
         )
         status, output = run(ssh, command, timeout=120)
         if status:
@@ -1642,8 +1661,10 @@ def main():
         icmp_pending = configure_icmp(ssh, sudo_password, args.ip)
         show_location_instructions(ssh, sudo_password)
         power_pending = configure_power_settings(ssh, sudo_password, password)
-        ui_pending = configure_ui_cleanup(ssh, sudo_password, remote_paths)
+        # Apply network preference before Homebrew/iTerm2 downloads. Ethernet
+        # may provide lab/SSH access while only Wi-Fi has internet access.
         wifi_pending = configure_wifi_priority(ssh, sudo_password)
+        ui_pending = configure_ui_cleanup(ssh, sudo_password, remote_paths)
         hostname_pending = configure_hostname(ssh, sudo_password)
         updates_pending = configure_auto_updates(ssh, sudo_password)
         lldp_pending = configure_lldp(ssh, sudo_password, remote_paths)

@@ -31,8 +31,8 @@ DEFAULT_CLI_PASSWORD = "arastra"
 AP_LIST = [
     
     {
-        "host": "10.86.205.82",
-        "mloEnabled": 1,
+        "host": "10.86.205.122",
+        "mloEnabled": 0, #1
         "radios": {
             0: {  # 2.4ghz
                 "ssid":             "S1-Agni-Corp",
@@ -86,7 +86,7 @@ AP_LIST = [
 
 
     {
-        "host": "10.86.205.240",
+        "host": "10.86.204.204",
         "mloEnabled": 0,
         "radios": {
             0: {  # 2.4ghz
@@ -133,8 +133,8 @@ AP_LIST = [
 
 
     {
-        "host": "10.86.205.157",
-        "mloEnabled": 1,
+        "host": "10.86.205.60",
+        "mloEnabled": 0, #1
         "radios": {
             0: {  # 2.4ghz
                 "ssid":             "S1-Vxlan-OWE",
@@ -173,7 +173,7 @@ AP_LIST = [
 
 
     {
-        "host": "10.86.205.90",
+        "host": "10.86.204.227",
         "mloEnabled": 0,
         "radios": {
             0: {  # 2.4ghz
@@ -226,109 +226,109 @@ AP_LIST = [
 
 
     {
-        "host": "10.86.205.88",
-        "mloEnabled": 0,
-        "radios": {
-            0: {  # 2.4ghz
-                "ssid":             "S1-NAT-PSK",
-                "security":         "wpa2",
-                "passphrase":       "Hello@123",
-                "clients": {
-                    "count":          28,
-                    "hostnamePrefix": "",
-                    "ipv4":           1,
-                    "ipv6":           0,
-                },
-            },
-            1: {  # 5ghz
-                "ssid":             "S1-NAT-PSK",
-                "security":         "wpa2",
-                "passphrase":       "Hello@123",
-                "clients": {
-                    "count":          28,
-                    "hostnamePrefix": "",
-                    "ipv4":           1,
-                    "ipv6":           0,
-                },
-            },
-            2: {  # 6ghz
-                "ssid":             "S1-APHP-WPA3-SAE",
-                "security":         "wpa3",
-                "passphrase":       "Hello@123",
-                "portal": {                     # Optional; remove this dictionary when no portal is used
-                    "portalType": "internal",   # internal or external
-                    "action": "auth",           # auth or logoff during --action configure
-                },
-                "clients": {
-                    "count":          28,
-                    "hostnamePrefix": "",
-                    "ipv4":           1,
-                    "ipv6":           0,
-                },
-            },
-        },
-    },
-
-############################################################################################################################
-
-    {
-        "host": "10.86.205.49",
-        "mloEnabled": 0,
-        "radios": {
-            0: {  # 2.4ghz
-                "ssid":             "S1-APHP-WPA3-SAE",
-                "security":         "wpa3",
-                "passphrase":       "Hello@123",
-                "portal": {                     # Optional; remove this dictionary when no portal is used
-                    "portalType": "internal",   # internal or external
-                    "action": "auth",           # auth or logoff during --action configure
-                },
-                "clients": {
-                    "count":          28,
-                    "hostnamePrefix": "",
-                    "ipv4":           1,
-                    "ipv6":           0,
-                },
-            },
-            1: {  # 5ghz
-                "ssid":             "S1-APHP-WPA3-SAE",
-                "security":         "wpa3",
-                "passphrase":       "Hello@123",
-                "portal": {                     # Optional; remove this dictionary when no portal is used
-                    "portalType": "internal",   # internal or external
-                    "action": "auth",           # auth or logoff during --action configure
-                },
-                "clients": {
-                    "count":          28,
-                    "hostnamePrefix": "",
-                    "ipv4":           1,
-                    "ipv6":           0,
-                },
-            },
-            2: {  # 6ghz
-                "ssid":             "S1-APHP-WPA3-SAE",
-                "security":         "wpa3",
-                "passphrase":       "Hello@123",
-                "portal": {                     # Optional; remove this dictionary when no portal is used
-                    "portalType": "internal",   # internal or external
-                    "action": "auth",           # auth or logoff during --action configure
-                },
-                "clients": {
-                    "count":          28,
-                    "hostnamePrefix": "",
-                    "ipv4":           1,
-                    "ipv6":           0,
-                },
-            },
-        },
-    },
-
-############################################################################################################################
-
-
-    {
         "host": "10.86.205.165",
-        "mloEnabled": 1,
+        "mloEnabled": 0,
+        "radios": {
+            0: {  # 2.4ghz
+                "ssid":             "S1-NAT-PSK",
+                "security":         "wpa2",
+                "passphrase":       "Hello@123",
+                "clients": {
+                    "count":          28,
+                    "hostnamePrefix": "",
+                    "ipv4":           1,
+                    "ipv6":           0,
+                },
+            },
+            1: {  # 5ghz
+                "ssid":             "S1-NAT-PSK",
+                "security":         "wpa2",
+                "passphrase":       "Hello@123",
+                "clients": {
+                    "count":          28,
+                    "hostnamePrefix": "",
+                    "ipv4":           1,
+                    "ipv6":           0,
+                },
+            },
+            2: {  # 6ghz
+                "ssid":             "S1-APHP-WPA3-SAE",
+                "security":         "wpa3",
+                "passphrase":       "Hello@123",
+                "portal": {                     # Optional; remove this dictionary when no portal is used
+                    "portalType": "internal",   # internal or external
+                    "action": "auth",           # auth or logoff during --action configure
+                },
+                "clients": {
+                    "count":          28,
+                    "hostnamePrefix": "",
+                    "ipv4":           1,
+                    "ipv6":           0,
+                },
+            },
+        },
+    },
+
+############################################################################################################################
+
+    {
+        "host": "10.86.205.90",
+        "mloEnabled": 0,
+        "radios": {
+            0: {  # 2.4ghz
+                "ssid":             "S1-APHP-WPA3-SAE",
+                "security":         "wpa3",
+                "passphrase":       "Hello@123",
+                "portal": {                     # Optional; remove this dictionary when no portal is used
+                    "portalType": "internal",   # internal or external
+                    "action": "auth",           # auth or logoff during --action configure
+                },
+                "clients": {
+                    "count":          28,
+                    "hostnamePrefix": "",
+                    "ipv4":           1,
+                    "ipv6":           0,
+                },
+            },
+            1: {  # 5ghz
+                "ssid":             "S1-APHP-WPA3-SAE",
+                "security":         "wpa3",
+                "passphrase":       "Hello@123",
+                "portal": {                     # Optional; remove this dictionary when no portal is used
+                    "portalType": "internal",   # internal or external
+                    "action": "auth",           # auth or logoff during --action configure
+                },
+                "clients": {
+                    "count":          28,
+                    "hostnamePrefix": "",
+                    "ipv4":           1,
+                    "ipv6":           0,
+                },
+            },
+            2: {  # 6ghz
+                "ssid":             "S1-APHP-WPA3-SAE",
+                "security":         "wpa3",
+                "passphrase":       "Hello@123",
+                "portal": {                     # Optional; remove this dictionary when no portal is used
+                    "portalType": "internal",   # internal or external
+                    "action": "auth",           # auth or logoff during --action configure
+                },
+                "clients": {
+                    "count":          28,
+                    "hostnamePrefix": "",
+                    "ipv4":           1,
+                    "ipv6":           0,
+                },
+            },
+        },
+    },
+
+############################################################################################################################
+
+
+    {
+        "host": "10.86.205.88",
+        "mloEnabled": 0, #1
         "radios": {
             0: {  # 2.4ghz
                 "ssid":             "S1-Vxlan-VlanPool",
@@ -371,8 +371,5 @@ AP_LIST = [
             },
         },
     },
-
-
-
     
 ]
